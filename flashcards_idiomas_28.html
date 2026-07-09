@@ -1,0 +1,2987 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Flashcards — Idiomas</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#fff;--bg2:#f5f5f3;--bg3:#eeede8;
+  --text:#1a1a18;--text2:#6b6b67;--text3:#9e9d99;
+  --bd:rgba(0,0,0,0.1);--bd2:rgba(0,0,0,0.2);
+  --green-bg:#eaf3de;--green:#3b6d11;
+  --red-bg:#fcebeb;--red:#a32d2d;
+  --blue-bg:#e6f1fb;--blue:#185fa5;
+  --amber-bg:#faeeda;--amber:#854f0b;
+  --purple-bg:#f3e8ff;--purple:#6b21a8;
+  --r:12px;--rs:8px;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#1c1c1a;--bg2:#252523;--bg3:#2e2e2b;
+  --text:#e8e6df;--text2:#9e9d99;--text3:#6b6b67;
+  --bd:rgba(255,255,255,0.08);--bd2:rgba(255,255,255,0.18);
+  --green-bg:#173404;--green:#c0dd97;
+  --red-bg:#501313;--red:#f09595;
+  --blue-bg:#042c53;--blue:#85b7eb;
+  --amber-bg:#412402;--amber:#fac775;
+  --purple-bg:#2d1a4a;--purple:#c084fc;
+}}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+     background:var(--bg3);min-height:100vh;padding:14px;color:var(--text);}
+.wrap{max-width:440px;margin:0 auto;}
+@media(min-width:760px){
+  .wrap{max-width:680px;}
+  .filter-row{flex-wrap:wrap;}
+}
+@media(min-width:1000px){
+  .wrap{max-width:1280px;}
+  .lang-row{max-height:none;}
+  /* Desktop layout: card column + side column (table/stats/hist/add/search) */
+  #main-ui{display:grid;grid-template-columns:minmax(0,460px) 1fr;gap:22px;align-items:start;}
+  #main-ui > .mode-row,
+  #main-ui > .lbl,
+  #main-ui > .lang-row,
+  #main-ui > .filter-row,
+  #main-ui > .mb12 {grid-column:1;}
+  #card-area{grid-column:1;}
+  .panel#panel-hist,.panel#panel-stats{grid-column:2;grid-row:1/9;margin-top:0;}
+  .table-panel{grid-column:1/3;}
+  .add-panel,.search-panel{grid-column:1/3;}
+}
+@media(min-width:1000px) and (min-height:1px){
+  /* When side panels are open, place them in column 2 instead of full width */
+  body.has-side-open .table-panel,
+  body.has-side-open .add-panel,
+  body.has-side-open .search-panel{grid-column:2;grid-row:1/9;}
+}
+h1{font-size:17px;font-weight:600;}
+.sub{font-size:11px;color:var(--text3);margin-top:2px;}
+.lbl{font-size:11px;color:var(--text3);letter-spacing:.4px;margin-bottom:6px;}
+.row{display:flex;gap:8px;align-items:center;}
+.space{justify-content:space-between;}
+.mb8{margin-bottom:8px;}.mb12{margin-bottom:12px;}.mb14{margin-bottom:14px;}
+.btn{padding:7px 12px;border-radius:var(--rs);border:1px solid var(--bd2);
+  background:var(--bg2);color:var(--text2);cursor:pointer;font-size:13px;
+  white-space:nowrap;transition:background .15s;}
+.btn:hover{background:var(--bg3);}
+.btn.on{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600;}
+.pill{padding:7px 13px;border-radius:20px;font-size:13px;cursor:pointer;
+  border:1px solid var(--bd2);background:var(--bg2);color:var(--text);transition:all .15s;}
+.pill.on{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600;}
+.pill:hover:not(.on){background:var(--bg3);}
+.btn-lg{width:100%;padding:13px;border-radius:var(--rs);border:none;
+  background:var(--text);color:var(--bg);font-size:14px;font-weight:600;cursor:pointer;}
+.btn-lg:hover{opacity:.85;}.btn-lg:active{transform:scale(.98);}
+.btn-ok{flex:1;padding:13px 8px;border-radius:var(--rs);font-size:14px;font-weight:600;
+  cursor:pointer;border:1px solid var(--bd);background:var(--green-bg);color:var(--green);}
+.btn-no{flex:1;padding:13px 8px;border-radius:var(--rs);font-size:14px;font-weight:600;
+  cursor:pointer;border:1px solid var(--bd);background:var(--red-bg);color:var(--red);}
+.btn-ok:active,.btn-no:active{transform:scale(.97);}
+.link-btn{background:none;border:none;color:var(--text3);font-size:12px;
+  cursor:pointer;text-decoration:underline;padding:0;}
+
+/* loading */
+.loading{text-align:center;padding:48px 24px;background:var(--bg2);
+  border:1px solid var(--bd);border-radius:var(--r);}
+.loading p{font-size:14px;color:var(--text2);margin-top:12px;}
+.spinner{width:32px;height:32px;border:3px solid var(--bd2);
+  border-top-color:var(--text);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto;}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* load screen fallback */
+.load-screen{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:20px;}
+.load-screen h2{font-size:15px;font-weight:600;margin-bottom:14px;}
+.drop-zone{border:2px dashed var(--bd2);border-radius:var(--rs);padding:28px 20px;
+  text-align:center;cursor:pointer;color:var(--text2);font-size:14px;
+  transition:background .15s;margin-bottom:10px;}
+.drop-zone:hover,.drop-zone.drag{background:var(--bg3);}
+.drop-zone .big{font-size:30px;display:block;margin-bottom:8px;}
+.err{font-size:12px;color:var(--red);margin-top:6px;display:none;}
+
+/* unsaved */
+.unsaved{display:none;background:var(--amber-bg);border-radius:var(--rs);
+  padding:10px 14px;margin-bottom:12px;font-size:12px;color:var(--amber);
+  align-items:center;justify-content:space-between;gap:10px;}
+.unsaved.on{display:flex;}
+.unsaved button{background:var(--amber);color:var(--amber-bg);border:none;
+  border-radius:6px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;}
+.unsaved button:disabled{opacity:.5;cursor:not-allowed;}
+
+/* ── Add panel ──────────────────────────────────────────────── */
+.add-panel{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);
+  padding:16px;margin-bottom:14px;display:none;}
+.add-panel.on{display:block;}
+.add-panel h3{font-size:14px;font-weight:600;margin-bottom:6px;}
+.add-panel p{font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.6;}
+.add-input{width:100%;padding:10px 12px;border-radius:var(--rs);border:1px solid var(--bd2);
+  background:var(--bg);color:var(--text);font-size:14px;margin-bottom:8px;}
+.add-preview{background:var(--green-bg);border-radius:var(--rs);padding:12px;
+  margin-bottom:10px;display:none;}
+.add-preview.on{display:block;}
+.add-preview h4{font-size:12px;font-weight:600;color:var(--green);margin-bottom:8px;}
+.pv-row{font-size:13px;margin-bottom:6px;}
+.pv-synonyms{font-size:14px;font-weight:600;color:var(--text);line-height:1.3;}
+.pv-pron{font-size:11px;color:var(--text2);font-style:italic;margin-top:2px;}
+.pv-conj{font-size:11px;color:var(--purple);background:var(--purple-bg);padding:4px 8px;border-radius:4px;margin-top:4px;}
+.add-row{display:flex;gap:8px;}
+
+/* Feedback / chat box dentro del add panel */
+.chat-wrap{margin-top:10px;border-top:1px solid var(--bd);padding-top:10px;display:none;}
+.chat-wrap.on{display:block;}
+.chat-history{max-height:140px;overflow-y:auto;margin-bottom:8px;display:flex;flex-direction:column;gap:6px;}
+.chat-msg{padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.5;max-width:88%;}
+.chat-msg.ai{background:var(--bg);border:1px solid var(--bd);align-self:flex-start;color:var(--text);}
+.chat-msg.user{background:var(--text);color:var(--bg);align-self:flex-end;}
+.chat-input-row{display:flex;gap:6px;}
+.chat-input-row input{flex:1;padding:8px 10px;border-radius:var(--rs);border:1px solid var(--bd2);
+  background:var(--bg);color:var(--text);font-size:13px;outline:none;}
+.chat-input-row input:focus{border-color:var(--blue);}
+.chat-send{padding:8px 12px;border-radius:var(--rs);background:var(--blue);color:#fff;
+  border:none;cursor:pointer;font-size:13px;font-weight:600;}
+
+/* Clarificación de significado */
+.clarify-box{background:var(--amber-bg);border:1px solid var(--amber);border-radius:var(--rs);
+  padding:12px;margin-bottom:10px;display:none;}
+.clarify-box.on{display:block;}
+.clarify-box p{font-size:12px;color:var(--amber);margin-bottom:8px;font-weight:500;}
+.clarify-opts{display:flex;flex-direction:column;gap:6px;}
+.clarify-opt{padding:8px 12px;border-radius:var(--rs);border:1px solid var(--amber);
+  background:var(--bg);color:var(--text);font-size:13px;cursor:pointer;text-align:left;
+  transition:background .15s;}
+.clarify-opt:hover{background:var(--amber-bg);}
+
+/* Scrollable note box */
+.note-scroll{max-height:120px;overflow-y:auto;font-size:12px;color:var(--text2);
+  line-height:1.6;background:var(--bg3);padding:7px 9px;border-radius:6px;margin-top:6px;}
+.note-scroll::-webkit-scrollbar{width:3px;}
+.note-scroll::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:2px;}
+.ex-scroll{max-height:80px;overflow-y:auto;font-size:11px;color:var(--blue);
+  font-style:italic;padding-left:8px;border-left:2px solid var(--bd2);margin-top:4px;}
+
+/* Per-field AI chat */
+.field-chat{margin-top:8px;border-top:1px solid var(--bd);padding-top:8px;display:none;}
+.field-chat.on{display:block;}
+.field-chat-history{max-height:100px;overflow-y:auto;display:flex;flex-direction:column;
+  gap:4px;margin-bottom:6px;}
+.field-chat-msg{padding:5px 8px;border-radius:6px;font-size:11px;line-height:1.4;max-width:90%;}
+.field-chat-msg.ai{background:var(--bg);border:1px solid var(--bd);align-self:flex-start;}
+.field-chat-msg.user{background:var(--text);color:var(--bg);align-self:flex-end;}
+.field-chat-row{display:flex;gap:5px;}
+.field-chat-input{flex:1;padding:6px 8px;border-radius:var(--rs);border:1px solid var(--bd2);
+  background:var(--bg);color:var(--text);font-size:12px;outline:none;}
+.field-chat-input:focus{border-color:var(--blue);}
+.field-chat-send{padding:6px 10px;border-radius:var(--rs);background:var(--blue);
+  color:#fff;border:none;cursor:pointer;font-size:12px;font-weight:600;}
+.field-chat-btn{font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid var(--bd2);
+  background:var(--bg2);color:var(--blue);cursor:pointer;margin-top:4px;}
+.field-chat-btn:hover{background:var(--blue-bg);}
+
+/* Complete with AI button */
+.btn-complete{display:flex;align-items:center;justify-content:center;gap:6px;
+  width:100%;padding:9px;border-radius:var(--rs);margin-top:6px;
+  border:1px dashed var(--bd2);background:var(--bg2);color:var(--text2);
+  font-size:12px;cursor:pointer;transition:all .15s;}
+.btn-complete:hover{background:var(--amber-bg);color:var(--amber);border-color:var(--amber);}
+.btn-complete.loading{opacity:.6;cursor:not-allowed;}
+
+/* Grammar preview */
+.gram-preview{background:var(--bg);border:1px solid var(--bd);border-radius:var(--rs);padding:10px 12px;margin-bottom:6px;}
+.gram-preview-title{font-size:11px;font-weight:600;color:var(--text3);letter-spacing:.04em;margin-bottom:4px;}
+.gram-preview-words{font-size:16px;font-weight:600;color:var(--text);}
+.gram-preview-pron{font-size:11px;color:var(--text2);font-style:italic;margin-top:2px;}
+.gram-preview-note{font-size:12px;color:var(--text2);margin-top:6px;line-height:1.6;border-top:1px solid var(--bd);padding-top:6px;}
+.gram-preview-ex{font-size:11px;color:var(--blue);font-style:italic;margin-top:4px;padding-left:8px;border-left:2px solid var(--bd2);}
+
+/* Quota dialog */
+.quota-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;
+  justify-content:center;z-index:200;padding:16px;}
+.quota-box{background:var(--bg);border-radius:var(--r);padding:20px 22px;max-width:320px;width:100%;
+  box-shadow:0 8px 32px rgba(0,0,0,0.18);}
+.quota-box h4{font-size:15px;font-weight:600;margin-bottom:8px;}
+.quota-box p{font-size:13px;color:var(--text2);margin-bottom:14px;line-height:1.5;}
+.quota-box .q-btns{display:flex;flex-direction:column;gap:8px;}
+.quota-box .q-btn-claude{padding:11px;border-radius:var(--rs);background:var(--ink,#1a1a18);
+  color:#fff;border:none;font-size:13px;font-weight:600;cursor:pointer;width:100%;}
+.quota-box .q-btn-claude:hover{opacity:.85;}
+.quota-box .q-btn-cancel{padding:10px;border-radius:var(--rs);background:none;
+  border:1px solid var(--bd);color:var(--text2);font-size:13px;cursor:pointer;width:100%;}
+
+/* Tipo hint buttons */
+.tipo-btn{padding:5px 11px;border-radius:20px;font-size:12px;cursor:pointer;
+  border:1px solid var(--bd2);background:var(--bg2);color:var(--text2);transition:all .15s;}
+.tipo-btn:hover{border-color:var(--text3);}
+.tipo-active{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600;}
+
+/* Duplicado */
+.dup-box{background:var(--blue-bg);border:1px solid var(--blue);border-radius:var(--rs);
+  padding:12px;margin-bottom:10px;display:none;}
+.dup-box.on{display:block;}
+.dup-box p{font-size:12px;color:var(--blue);margin-bottom:8px;}
+.dup-box .dup-word{font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px;}
+.dup-box .dup-langs{font-size:12px;color:var(--text2);margin-bottom:8px;}
+
+/* search panel */
+.search-panel{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);
+  padding:16px;margin-bottom:14px;display:none;}
+.search-panel.on{display:block;}
+.search-panel h3{font-size:14px;font-weight:600;margin-bottom:10px;}
+.search-input-wrap{position:relative;margin-bottom:10px;}
+.search-input{width:100%;padding:10px 36px 10px 12px;border-radius:var(--rs);
+  border:1px solid var(--bd2);background:var(--bg);color:var(--text);font-size:14px;}
+.search-clear{position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;padding:2px;}
+.search-results{max-height:300px;overflow-y:auto;}
+.sr-item{padding:10px 12px;border-bottom:.5px solid var(--bd);cursor:pointer;
+  border-radius:var(--rs);transition:background .1s;}
+.sr-item:hover{background:var(--bg3);}
+.sr-item:last-child{border-bottom:none;}
+.sr-esp{font-size:14px;font-weight:500;color:var(--text);}
+.sr-langs{font-size:12px;color:var(--text2);margin-top:2px;}
+.sr-cat{font-size:11px;color:var(--text3);margin-top:1px;}
+.sr-empty{text-align:center;padding:20px;font-size:13px;color:var(--text3);}
+.sr-count{font-size:11px;color:var(--text3);margin-bottom:8px;}
+
+/* main */
+.lang-row{display:flex;gap:6px;flex-wrap:wrap;max-height:80px;overflow-y:auto;}
+.filter-row{display:flex;gap:8px;flex-wrap:nowrap;}
+.filter-repasar-btn{flex:0 0 auto;padding:8px 11px;font-size:13px;}
+select{flex:1;min-width:0;padding:8px 6px;border-radius:var(--rs);font-size:12px;
+  border:1px solid var(--bd2);background:var(--bg2);color:var(--text);cursor:pointer;}
+.prog-meta{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);margin-bottom:5px;}
+.prog-bar{height:4px;border-radius:2px;background:var(--bd);overflow:hidden;}
+.prog-fill{height:100%;border-radius:2px;background:var(--text);transition:width .4s;}
+.s-ok{color:var(--green);font-weight:600;}.s-no{color:var(--red);font-weight:600;}
+
+/* card */
+.card{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);
+  padding:32px 22px;min-height:200px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;
+  cursor:pointer;user-select:none;margin-bottom:10px;transition:border-color .2s;}
+.card.back{cursor:default;text-align:left;align-items:stretch;padding:18px 16px;user-select:text;}
+.card:hover:not(.back){border-color:var(--bd2);}
+.c-lang{font-size:10px;color:var(--text3);letter-spacing:.7px;text-transform:uppercase;margin-bottom:10px;text-align:center;}
+/* Sinónimos grandes, pronunciación pequeña abajo */
+.c-synonyms{font-size:24px;font-weight:600;color:var(--text);line-height:1.3;margin-bottom:2px;}
+.c-pron{font-size:12px;color:var(--text2);font-style:italic;margin-bottom:10px;margin-top:2px;}
+.c-tag{display:inline-block;padding:3px 9px;border-radius:6px;background:var(--bg3);color:var(--text3);font-size:11px;margin:2px;}
+.c-hint{font-size:11px;color:var(--text3);margin-top:18px;opacity:.6;}
+.c-prog{font-size:11px;margin-top:8px;}
+.divider{height:.5px;background:var(--bd);margin:12px 0;}
+
+/* back blocks */
+.field-block{background:var(--bg);border:1px solid var(--bd);border-radius:var(--rs);
+  padding:10px 12px;margin-bottom:8px;user-select:text;}
+.field-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;}
+.field-lbl{font-size:11px;color:var(--text3);font-weight:600;}
+/* Sinónimos: texto grande, pronunciación pequeña abajo */
+.field-synonyms{font-size:17px;font-weight:600;color:var(--text);line-height:1.4;user-select:text;cursor:text;}
+.field-pron{font-size:11px;color:var(--text2);font-style:italic;margin-top:3px;user-select:text;cursor:text;}
+.field-miss{font-size:13px;color:var(--text3);font-style:italic;}
+.field-extra{font-size:11px;color:var(--text2);margin-top:4px;line-height:1.5;}
+.edit-btn{font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid var(--bd2);
+  background:var(--bg2);color:var(--blue);cursor:pointer;white-space:nowrap;}
+.edit-btn:hover{background:var(--blue-bg);}
+.tts-btn{background:none;border:none;cursor:pointer;font-size:13px;padding:0 3px;opacity:.6;vertical-align:middle;}
+.tts-btn:hover{opacity:1;}
+.lang-score-btn{border:1px solid var(--bd2);border-radius:6px;padding:2px 8px;font-size:12px;
+  font-weight:700;cursor:pointer;background:var(--bg2);transition:all .15s;line-height:1.3;}
+.lang-score-btn.lang-ok{color:var(--green);}
+.lang-score-btn.lang-ok:hover{background:var(--green-bg);border-color:var(--green);}
+.lang-score-btn.lang-no{color:var(--red);}
+.lang-score-btn.lang-no:hover{background:var(--red-bg);border-color:var(--red);}
+.edit-row{display:flex;gap:6px;margin-top:6px;}
+.edit-input{flex:1;padding:7px 10px;border-radius:var(--rs);border:1px solid var(--bd2);
+  background:var(--bg);color:var(--text);font-size:13px;}
+.save-btn{padding:7px 12px;border-radius:var(--rs);border:none;
+  background:var(--green-bg);color:var(--green);font-size:13px;font-weight:600;cursor:pointer;}
+.counter{text-align:center;font-size:12px;color:var(--text3);margin-top:4px;}
+.nav-row{display:flex;gap:6px;align-items:center;justify-content:center;margin-bottom:8px;}
+.nav-btn{padding:8px 14px;border-radius:var(--rs);border:1px solid var(--bd2);
+  background:var(--bg2);color:var(--text2);cursor:pointer;font-size:16px;transition:background .15s;}
+.nav-btn:hover{background:var(--bg3);}
+.nav-btn:disabled{opacity:.3;cursor:not-allowed;}
+.mode-row{display:flex;gap:6px;margin-bottom:10px;align-items:stretch;}
+.mode-pill{flex:1;text-align:center;padding:7px 6px;border-radius:20px;font-size:12px;
+  cursor:pointer;border:1px solid var(--bd2);background:var(--bg2);color:var(--text2);transition:all .15s;}
+.mode-pill.on{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600;}
+.shuffle-btn{flex:0 0 auto;padding:7px 13px;border-radius:20px;font-size:14px;cursor:pointer;
+  border:1px solid var(--bd2);background:var(--bg2);color:var(--text2);transition:background .15s;}
+.shuffle-btn:hover{background:var(--bg3);}
+.mastery-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;
+  font-weight:600;background:var(--green-bg);color:var(--green);}
+/* Edit all fields overlay */
+.edit-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:150;
+  display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;}
+.edit-box{background:var(--bg);border-radius:var(--r);width:100%;max-width:520px;
+  padding:18px 20px;margin:auto;box-shadow:0 8px 40px rgba(0,0,0,0.2);}
+.edit-box h3{font-size:15px;font-weight:600;margin-bottom:12px;}
+.edit-field{margin-bottom:10px;}
+.edit-field label{display:block;font-size:11px;color:var(--text3);font-weight:600;
+  letter-spacing:.04em;margin-bottom:4px;text-transform:uppercase;}
+.edit-field input,.edit-field textarea,.edit-field select{width:100%;padding:8px 10px;
+  border-radius:var(--rs);border:1px solid var(--bd2);background:var(--bg2);
+  color:var(--text);font-size:13px;font-family:inherit;outline:none;}
+.edit-field input:focus,.edit-field textarea:focus{border-color:var(--blue);}
+.edit-field textarea{resize:vertical;min-height:60px;}
+.edit-group{background:var(--bg2);border-radius:var(--rs);padding:10px 12px;margin-bottom:10px;}
+.edit-group-title{font-size:11px;font-weight:600;color:var(--text3);
+  text-transform:uppercase;margin-bottom:8px;letter-spacing:.05em;}
+/* Tooltip for field explanations */
+.field-tooltip{font-size:11px;color:var(--text3);margin-top:2px;line-height:1.4;}
+
+/* conjugation block */
+.conj-block{background:var(--purple-bg);border:1px solid rgba(107,33,168,0.2);border-radius:var(--rs);
+  padding:8px 10px;margin-top:6px;}
+.conj-title{font-size:10px;font-weight:600;color:var(--purple);letter-spacing:.4px;margin-bottom:5px;}
+.conj-row{font-size:12px;color:var(--text);margin-bottom:2px;line-height:1.5;}
+.conj-label{color:var(--text3);font-size:11px;}
+
+/* panels */
+.panel{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:16px;margin-top:14px;}
+.panel h3{font-size:14px;font-weight:600;margin-bottom:12px;}
+.hist-item{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:.5px solid var(--bd);}
+.hist-item:last-child{border-bottom:none;}
+.badge{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:700;flex-shrink:0;margin-top:1px;}
+.b-ok{background:var(--green-bg);color:var(--green);}
+.b-no{background:var(--red-bg);color:var(--red);}
+.hist-word{font-size:13px;font-weight:500;}
+.hist-pron{font-size:11px;color:var(--text3);font-style:italic;}
+.hist-esp{font-size:11px;color:var(--text2);margin-top:1px;}
+.hist-langs{font-size:11px;color:var(--text3);margin-top:2px;}
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
+.stat-card{background:var(--bg);border:.5px solid var(--bd);border-radius:var(--rs);padding:10px 12px;text-align:center;}
+.stat-n{font-size:22px;font-weight:600;}
+.stat-l{font-size:11px;color:var(--text3);margin-top:2px;}
+.stats-section-title{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;
+  letter-spacing:.05em;margin:14px 0 8px;border-top:1px solid var(--bd);padding-top:10px;}
+.stats-section-sub{font-size:11px;color:var(--text3);margin:-6px 0 8px;font-weight:400;text-transform:none;letter-spacing:0;}
+.stat-bar-row{margin-bottom:9px;}
+.stat-bar-lbl{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--text2);margin-bottom:3px;}
+.stat-bar-n{color:var(--text3);font-weight:600;flex-shrink:0;}
+.word-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:.5px solid var(--bd);font-size:13px;}
+.word-row:last-child{border-bottom:none;}
+.dots{display:flex;gap:3px;flex-wrap:wrap;max-width:80px;}
+.dot{width:7px;height:7px;border-radius:50%;}
+.dot-ok{background:var(--green);}.dot-no{background:var(--red);}
+.empty{text-align:center;padding:20px 0;color:var(--text3);font-size:13px;}
+.fin{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:44px 24px;text-align:center;}
+
+/* Dev note button — discreet, looks like punctuation */
+.dev-note-btn{opacity:.25;font-size:18px;font-weight:700;padding:7px 10px;transition:opacity .2s;}
+.dev-note-btn:hover{opacity:.6;}
+.dev-note-panel{position:fixed;bottom:16px;right:16px;width:340px;max-height:75vh;
+  background:var(--bg);border:1px solid var(--bd2);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);
+  display:none;flex-direction:column;z-index:500;}
+.dev-note-panel.on{display:flex;}
+.dev-note-hdr{padding:10px 14px;border-bottom:1px solid var(--bd);display:flex;
+  justify-content:space-between;align-items:center;font-size:11px;font-weight:700;
+  letter-spacing:.06em;color:var(--text3);}
+.dev-note-hdr button{background:none;border:none;color:var(--text3);cursor:pointer;font-size:14px;}
+.dev-note-body{padding:10px 14px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:8px;}
+.dev-note-version{width:100%;padding:7px 10px;border:1px solid var(--bd2);border-radius:var(--rs);
+  background:var(--bg2);color:var(--text);font-size:12px;outline:none;font-weight:600;}
+.dev-note-version:focus{border-color:var(--blue);}
+.dev-note-toolbar{display:flex;gap:4px;flex-wrap:wrap;}
+.dev-note-toolbar button{padding:4px 9px;border-radius:6px;border:1px solid var(--bd2);
+  background:var(--bg2);color:var(--text2);cursor:pointer;font-size:12px;line-height:1.3;}
+.dev-note-toolbar button:hover{background:var(--bg3);}
+.dev-note-editor{min-height:140px;max-height:300px;overflow-y:auto;border:1px solid var(--bd2);
+  border-radius:var(--rs);background:var(--bg2);color:var(--text);font-size:12.5px;
+  padding:10px;outline:none;line-height:1.55;}
+.dev-note-editor:focus{border-color:var(--blue);}
+.dev-note-editor ul{margin:4px 0 4px 18px;padding:0;}
+.dev-note-editor li{margin:2px 0;}
+.dev-note-editor input[type=checkbox]{margin-right:5px;vertical-align:middle;}
+.dev-note-meta{font-size:10px;color:var(--text3);}
+.dev-note-footer{padding:8px 14px;border-top:1px solid var(--bd);display:flex;gap:6px;}
+.dev-note-footer button{flex:1;padding:6px;border-radius:var(--rs);font-size:11px;cursor:pointer;
+  border:1px solid var(--bd2);background:var(--bg2);color:var(--text2);}
+.dev-note-footer button.primary{background:var(--text);color:var(--bg);border-color:var(--text);}
+
+/* Table view */
+.table-panel{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);
+  padding:14px;margin-bottom:14px;display:none;}
+.table-panel.on{display:block;}
+.table-controls{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;}
+.col-picker-wrap{position:relative;}
+.col-picker-menu{position:absolute;top:100%;left:0;margin-top:4px;background:var(--bg);
+  border:1px solid var(--bd2);border-radius:var(--rs);box-shadow:0 4px 16px rgba(0,0,0,0.12);
+  padding:8px;z-index:50;max-height:300px;overflow-y:auto;width:200px;display:none;}
+.col-picker-menu.on{display:block;}
+.col-picker-item{display:flex;align-items:center;gap:6px;padding:4px 6px;font-size:12px;
+  border-radius:4px;cursor:pointer;}
+.col-picker-item:hover{background:var(--bg3);}
+.table-scroll{overflow-x:auto;max-height:65vh;border:1px solid var(--bd);border-radius:var(--rs);}
+.data-table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap;}
+.data-table th{position:sticky;top:0;background:var(--bg2);padding:8px 10px;text-align:left;
+  font-weight:600;color:var(--text2);border-bottom:1px solid var(--bd2);
+  user-select:none;}
+.data-table th:hover{background:var(--bg3);}
+.data-table th .th-sort{cursor:pointer;}
+.data-table th .sort-ind{margin-left:3px;opacity:.5;font-size:10px;}
+.data-table td{padding:7px 10px;border-bottom:1px solid var(--bd);max-width:220px;
+  overflow:hidden;text-overflow:ellipsis;}
+.data-table tr:hover td{background:var(--bg2);}
+.data-table tr.row-mastered td{background:var(--green-bg);}
+.table-row-count{font-size:11px;color:var(--text3);margin-bottom:6px;}
+
+/* Excel-style column filter (autofilter) */
+.th-icon{cursor:pointer;margin-left:5px;opacity:.5;font-size:9px;padding:2px 3px;border-radius:3px;}
+.th-icon:hover{opacity:1;background:var(--bg);}
+.th-icon.active{opacity:1;color:var(--blue);background:var(--blue-bg);}
+.th-filter-menu{position:fixed;background:var(--bg);border:1px solid var(--bd2);border-radius:var(--rs);
+  box-shadow:0 6px 20px rgba(0,0,0,0.2);padding:8px;z-index:400;width:230px;max-height:340px;
+  overflow-y:auto;display:none;}
+.th-filter-search{width:100%;padding:6px 8px;border-radius:6px;border:1px solid var(--bd2);
+  background:var(--bg2);color:var(--text);font-size:12px;margin-bottom:6px;outline:none;
+  white-space:normal;font-weight:400;}
+.th-filter-actions{display:flex;gap:6px;margin-bottom:6px;}
+.th-filter-actions button{flex:1;font-size:11px;padding:4px;border-radius:6px;border:1px solid var(--bd2);
+  background:var(--bg2);color:var(--text2);cursor:pointer;font-weight:400;}
+.th-filter-actions button:hover{background:var(--bg3);}
+.th-filter-list{display:flex;flex-direction:column;gap:1px;}
+.th-filter-item{display:flex;align-items:center;gap:6px;padding:4px;font-size:12px;border-radius:4px;
+  cursor:pointer;font-weight:400;white-space:normal;color:var(--text);}
+.th-filter-item:hover{background:var(--bg3);}
+.th-filter-item input{flex-shrink:0;}
+.th-filter-item .th-val{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.th-filter-item .th-cnt{margin-left:auto;color:var(--text3);font-size:10px;flex-shrink:0;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <div class="row space mb14">
+    <div>
+      <h1>Flashcards ✦</h1>
+      <div class="sub" id="src-lbl">conectando…</div>
+    </div>
+    <div class="row" style="gap:5px;">
+      <button class="btn" id="btn-search" onclick="toggleSearch()"         style="display:none">🔍</button>
+      <button class="btn" id="btn-add"    onclick="toggleAdd()"            style="display:none">➕</button>
+      <button class="btn" id="btn-table"  onclick="toggleTableView()"      style="display:none" title="Vista de tabla">▦</button>
+      <button class="btn" id="btn-stats"  onclick="togglePanel('stats')"   style="display:none" title="Progreso general — por tema e idioma">📊</button>
+      <button class="btn" id="btn-hist"   onclick="togglePanel('hist')"    style="display:none" title="Historial de esta sesión">📋</button>
+      <button class="btn dev-note-btn" id="btn-devnote" onclick="toggleDevNote()" title="">·</button>
+    </div>
+  </div>
+
+  <!-- Unsaved -->
+  <div class="unsaved" id="unsaved">
+    <span id="unsaved-txt">0 cambios sin guardar</span>
+    <button id="btn-sync" onclick="saveData()">☁ Guardar</button>
+  </div>
+
+  <!-- ── Add panel ──────────────────────────────────────────── -->
+  <div class="add-panel" id="add-panel">
+    <h3>➕ Agregar palabra o frase</h3>
+    <p>Escribe en cualquier idioma. Gemini detecta, traduce, pone sinónimos y pronunciación automáticamente.<br>
+    <span style="color:var(--purple);font-weight:500;">💡 El español siempre es la base. Si escribes en inglés/japonés/francés, te pedirá confirmación.</span></p>
+    <input class="add-input" id="add-input" type="text"
+      placeholder="ej: salience / salto de rana / for vs to / 食べる"
+      onkeydown="if(event.key==='Enter')addWord()">
+    <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+      <button data-tipo="auto" class="tipo-btn tipo-active" onclick="setTipoHint('auto')">🔄 Auto</button>
+      <button data-tipo="gramatica" class="tipo-btn" onclick="setTipoHint('gramatica')">📐 Gramática / vs</button>
+      <button data-tipo="verbo" class="tipo-btn" onclick="setTipoHint('verbo')">🔀 Verbo</button>
+      <button data-tipo="frase" class="tipo-btn" onclick="setTipoHint('frase')">💬 Frase</button>
+    </div>
+
+    <!-- Duplicado detectado -->
+    <div class="dup-box" id="dup-box">
+      <p>⚠️ <strong>Esta palabra ya está en tu vocabulario:</strong></p>
+      <div class="dup-word" id="dup-word"></div>
+      <div class="dup-langs" id="dup-langs"></div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="btn" style="flex:1;font-size:12px;" onclick="hideDup()">Cancelar</button>
+        <button class="btn" style="flex:1;font-size:12px;background:var(--blue-bg);color:var(--blue);border-color:var(--blue);" onclick="forceAdd()">Agregar igual</button>
+      </div>
+    </div>
+
+    <!-- Clarificación de significado -->
+    <div class="clarify-box" id="clarify-box">
+      <p id="clarify-msg">Detecté que escribiste en otro idioma. ¿A cuál de estos significados en español te refieres?</p>
+      <div class="clarify-opts" id="clarify-opts"></div>
+      <button class="btn" style="margin-top:8px;font-size:12px;width:100%;" onclick="hideClarify()">Cancelar</button>
+    </div>
+
+    <!-- Preview resultado -->
+    <div class="add-preview" id="add-preview">
+      <h4>Vista previa — ¿es correcto?</h4>
+      <div id="add-preview-content"></div>
+    </div>
+    <div class="add-row" id="add-btns">
+      <button class="btn-lg" id="add-btn-gen" onclick="addWord()">✨ Generar con Gemini</button>
+    </div>
+
+    <!-- Chat de feedback -->
+    <div class="chat-wrap" id="chat-wrap">
+      <p style="font-size:12px;color:var(--text2);margin-bottom:8px;">💬 ¿No es lo que querías? Dile a la IA qué ajustar:</p>
+      <div class="chat-history" id="chat-history"></div>
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="ej: me refiero al significado de tecnología, no literal…"
+          onkeydown="if(event.key==='Enter')sendFeedback()">
+        <button class="chat-send" onclick="sendFeedback()">Ajustar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search panel -->
+  <div class="search-panel" id="search-panel">
+    <h3>🔍 Buscar en mi vocabulario</h3>
+    <div class="search-input-wrap">
+      <input class="search-input" id="search-input" type="text"
+        placeholder="café, hello, さようなら, gramática…"
+        oninput="doSearch()" autocomplete="off">
+      <button class="search-clear" onclick="clearSearch()">✕</button>
+    </div>
+    <div class="sr-count" id="sr-count"></div>
+    <div class="search-results" id="search-results">
+      <div class="sr-empty">Escribe para buscar…</div>
+    </div>
+  </div>
+
+  <!-- Review/Complete card overlay -->
+  <div class="quota-overlay" id="review-overlay" style="display:none" onclick="if(event.target.id==='review-overlay')hideReview()">
+    <div style="background:var(--bg);border-radius:var(--r);width:100%;max-width:520px;max-height:88vh;
+      overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.18);padding:18px 20px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <div>
+          <div style="font-size:15px;font-weight:600;" id="review-title">Ajustar y completar</div>
+          <div style="font-size:11px;color:var(--text3);" id="review-subtitle"></div>
+        </div>
+        <button onclick="hideReview()" style="background:none;border:none;font-size:18px;color:var(--text3);cursor:pointer;">✕</button>
+      </div>
+      <!-- Preview -->
+      <div id="review-preview" style="display:none;margin-bottom:10px;"></div>
+      <!-- Action buttons -->
+      <div id="review-btns" style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="btn-lg" id="review-gen-btn" onclick="generateReview()" style="flex:2;">
+          ✨ Revisar con IA
+        </button>
+        <button class="btn" onclick="hideReview()" style="flex:1;">Cancelar</button>
+      </div>
+      <!-- Chat -->
+      <div id="review-chat" style="display:none;border-top:1px solid var(--bd);padding-top:10px;">
+        <div style="font-size:12px;color:var(--text2);margin-bottom:6px;">💬 ¿Quieres ajustar algo?</div>
+        <div class="chat-history" id="review-chat-history" style="max-height:120px;"></div>
+        <div class="chat-input-row" style="margin-top:6px;">
+          <input type="text" id="review-chat-input" class="chat-input-row"
+            style="flex:1;padding:8px 10px;border-radius:var(--rs);border:1px solid var(--bd2);background:var(--bg);color:var(--text);font-size:13px;outline:none;"
+            placeholder="ej: mejora los ejemplos, añade conjugación…"
+            onkeydown="if(event.key==='Enter')sendReviewChat()">
+          <button class="chat-send" onclick="sendReviewChat()">Ajustar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit All Fields overlay -->
+  <div class="edit-overlay" id="edit-all-overlay" style="display:none" onclick="if(event.target.id==='edit-all-overlay')closeEditAll()">
+    <div class="edit-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <h3>✏️ Editar tarjeta completa</h3>
+        <button onclick="closeEditAll()" style="background:none;border:none;font-size:18px;color:var(--text3);cursor:pointer;">✕</button>
+      </div>
+      <div id="edit-all-body"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button class="btn-lg" style="flex:2;" onclick="saveEditAll()">💾 Guardar cambios</button>
+        <button class="btn" onclick="closeEditAll()" style="flex:1;">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quota dialog -->
+  <div class="quota-overlay" id="quota-overlay" style="display:none">
+    <div class="quota-box">
+      <h4>⏳ Gemini agotó su cuota</h4>
+      <p>La clave gratuita de Gemini llegó a su límite. Puedes usar <strong>Claude</strong> (de pago) para continuar, o esperar a que se renueve la cuota.</p>
+      <div class="q-btns">
+        <button class="q-btn-claude" id="quota-claude-btn" onclick="useClaudeForWord()">✦ Usar Claude (de pago)</button>
+        <button class="q-btn-cancel" onclick="hideQuotaDialog()">Cancelar — esperar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dev note panel -->
+  <div class="dev-note-panel" id="dev-note-panel">
+    <div class="dev-note-hdr">
+      <span>📝 NOTAS TÉCNICAS</span>
+      <button onclick="toggleDevNote()">✕</button>
+    </div>
+    <div class="dev-note-body">
+      <input type="text" class="dev-note-version" id="dev-note-version" placeholder="Versión activa (ej. v28)">
+      <div class="dev-note-toolbar">
+        <button onmousedown="event.preventDefault()" onclick="dnFormat('bold')" title="Negrita"><b>B</b></button>
+        <button onmousedown="event.preventDefault()" onclick="dnFormat('italic')" title="Cursiva"><i>I</i></button>
+        <button onmousedown="event.preventDefault()" onclick="dnHighlight()" title="Resaltar">🖍</button>
+        <button onmousedown="event.preventDefault()" onclick="dnCheckbox()" title="Casilla">☑</button>
+        <button onmousedown="event.preventDefault()" onclick="dnBullet()" title="Viñeta">•</button>
+      </div>
+      <div class="dev-note-editor" id="devNotesEd27" contenteditable="true"
+        data-placeholder="Notas de desarrollo: pendientes, bugs conocidos…"></div>
+      <div class="dev-note-meta" id="dev-note-meta">Sin guardar aún</div>
+    </div>
+    <div class="dev-note-footer">
+      <button onclick="saveDevNote()" class="primary">💾 Guardar</button>
+      <button onclick="copyDevNote()">📋 Copiar</button>
+      <button onclick="clearDevNote()">🧹 Limpiar</button>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div class="loading" id="loading-screen">
+    <div class="spinner"></div>
+    <p>Cargando tu vocabulario…</p>
+  </div>
+
+  <!-- Fallback CSV -->
+  <div id="load-screen" class="load-screen" style="display:none;">
+    <h2>⚠️ Sin conexión automática</h2>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:12px;">Carga tu CSV manualmente.</p>
+    <div class="drop-zone" id="drop-zone"
+      onclick="document.getElementById('file-in').click()"
+      ondragover="event.preventDefault();this.classList.add('drag')"
+      ondragleave="this.classList.remove('drag')"
+      ondrop="handleDrop(event)">
+      <span class="big">📂</span>Arrastra tu CSV o toca para abrir
+    </div>
+    <input type="file" id="file-in" accept=".csv" style="display:none" onchange="handleFile(this.files[0])">
+    <div class="err" id="file-err"></div>
+  </div>
+
+  <!-- Main UI -->
+  <div id="main-ui" style="display:none;">
+    <!-- Order row: aleatorio / en orden / barajar, todo junto -->
+    <div class="mode-row" id="order-row">
+      <button class="mode-pill on" id="mode-random" onclick="setMode('random')">🔀 Aleatorio</button>
+      <button class="mode-pill" id="mode-ordered" onclick="setMode('ordered')">📋 En orden</button>
+      <button class="shuffle-btn" onclick="buildDeck()" title="Volver a barajar">⇌</button>
+    </div>
+    <div class="lbl mb8">Idioma al frente:</div>
+    <div class="lang-row mb14" id="lang-row"></div>
+
+    <div class="lbl mb8" style="display:flex;justify-content:space-between;align-items:center;">
+      <span>Idioma al reverso:</span>
+      <button class="btn" id="btn-reverso-all" style="font-size:11px;padding:4px 10px;" onclick="selectAllReverso()">Todos</button>
+    </div>
+    <div class="lang-row mb14" id="lang-row-reverso"></div>
+
+    <div class="filter-row mb14" id="filter-row">
+      <select id="f-tema" onchange="applyFilters()"></select>
+      <select id="f-cat"  onchange="applyFilters()"></select>
+      <select id="f-lec"  onchange="applyFilters()"></select>
+      <select id="f-mode" onchange="applyFilters()">
+        <option value="all">Todas</option>
+        <option value="pending">Pendientes</option>
+        <option value="mastered">Dominadas ⭐</option>
+      </select>
+      <button class="btn filter-repasar-btn" id="mode-mastery" onclick="toggleMastery()" title="Mostrar solo las marcadas 🎯 para repasar (aplica también a la tabla)">🎯</button>
+    </div>
+
+    <!-- Table view panel (arriba de las tarjetas, responde a los mismos filtros) -->
+    <div class="table-panel" id="table-panel">
+      <div class="row space mb12">
+        <h3 style="font-size:14px;font-weight:600;">▦ Vista de tabla</h3>
+        <button class="btn" onclick="toggleTableView()" style="font-size:12px;">✕ Cerrar</button>
+      </div>
+      <div class="table-controls">
+        <div class="col-picker-wrap">
+          <button class="btn" onclick="toggleColPicker()" style="font-size:12px;">⚙ Columnas</button>
+          <div class="col-picker-menu" id="col-picker-menu"></div>
+        </div>
+        <button class="btn" onclick="exportTableCSV()" style="font-size:12px;">⬇ CSV</button>
+        <button class="btn" onclick="clearAllColFilters()" id="btn-clear-colfilters" style="font-size:12px;display:none;">✕ Filtros</button>
+      </div>
+      <div class="table-row-count" id="table-row-count"></div>
+      <div class="table-scroll">
+        <table class="data-table" id="data-table">
+          <thead><tr id="table-head"></tr></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="mb12">
+      <div class="prog-meta">
+        <span id="prog-lbl">0 / 0</span>
+        <span><span class="s-ok">✓ <span id="s-ok">0</span></span>&nbsp;&nbsp;<span class="s-no">✗ <span id="s-no">0</span></span></span>
+      </div>
+      <div class="prog-bar"><div class="prog-fill" id="prog-fill" style="width:0%"></div></div>
+    </div>
+
+    <div id="card-area"></div>
+
+    <div class="panel" id="panel-hist" style="display:none;">
+      <h3>📋 Historial de esta sesión</h3>
+      <div class="sub" style="margin-top:-8px;margin-bottom:12px;">Solo las tarjetas que viste desde que abriste la app. Se reinicia al recargar.</div>
+      <div id="hist-list"><div class="empty">Aún no has revisado ninguna tarjeta.</div></div>
+    </div>
+    <div class="panel" id="panel-stats" style="display:none;">
+      <h3>📊 Mi progreso</h3>
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="stats-section-title">Por tema<div class="stats-section-sub">% de tarjetas dominadas ⭐ (racha ≥ 3) en cada tema</div></div>
+      <div id="stats-by-tema"></div>
+      <div class="stats-section-title">Por idioma<div class="stats-section-sub">Dominadas ⭐ (racha ≥ 3 con los botones ✓/✗ de cada idioma) y % de aciertos</div></div>
+      <div id="stats-by-idioma"></div>
+      <div class="stats-section-title">Palabras con más errores</div>
+      <div id="stats-words"></div>
+      <div style="margin-top:12px;text-align:center;">
+        <button class="link-btn" onclick="if(confirm('¿Borrar todo el progreso?'))clearProgress()">Borrar progreso</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Menú flotante de filtro tipo Excel para columnas de la tabla -->
+<div class="th-filter-menu" id="th-filter-menu"></div>
+
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzv49d1S6iwQmHxK5RCo_5b1HqyZGczn1_aqlrWXPxFYNSJHUggpH9rsI1odmX4YpN0/exec";
+
+const IDIOMAS=[
+  {key:"espanol", flag:"🇪🇸", label:"Español"},
+  {key:"Inglés",  flag:"🇬🇧", label:"Inglés"},
+  {key:"Francés", flag:"🇫🇷", label:"Francés"},
+  {key:"Japonés", flag:"🇯🇵", label:"Japonés"},
+  {key:"Coreano", flag:"🇰🇷", label:"Coreano"},
+  {key:"Italiano",flag:"🇮🇹", label:"Italiano"},
+  {key:"Chino",   flag:"🇨🇳", label:"Chino"},
+  {key:"Árabe",   flag:"🇸🇦", label:"Árabe"},
+  {key:"Alemán",  flag:"🇩🇪", label:"Alemán"},
+];
+const SK="fc_prog_v3";
+
+let allData=[],deck=[],idx=0,flipped=false;
+let score={ok:0,no:0,total:0};
+let sessionHistory=[];
+let idiomaFrente="espanol";
+let idiomasReverso=IDIOMAS.map(i=>i.key); // por defecto: todos los idiomas se muestran al reverso
+let filtroTema="Todos", filtroCat="Todas", filtroMode="all", filtroLeccion="Todas";
+let unsaved=0,editingKey=null,activePanel=null;
+let addPreviewData=null;
+let isFileMode=false;
+
+// Estado del add panel
+let aiConversation=[]; // historial para feedback
+// Nav state
+let deckMode="random"; // "random" | "ordered"
+let masteryMode=false;  // only cards not mastered yet
+// Edit-all overlay
+let editAllCard=null;
+// Table view state
+let tableSortCol="espanol", tableSortDir="asc";
+let tableVisibleCols=["id","espanol","Japonés","Inglés","Francés","tema","categoria","dificultad","repasar"];
+const ALL_COLS=["id","tema","subtema","categoria","leccion","registro","dificultad","tipo","repasar",
+  "espanol","Japonés","Inglés","Francés","Coreano","Italiano","Chino","Árabe","Alemán",
+  "ok","no","streak"];
+// Excel-style per-column filters in table view: {colKey: Set(valoresPermitidos)}
+let tableColFilters={};
+let openColFilter=null; // col actualmente con el menú de filtro abierto
+// Per-field chat state: {langKey: {conv:[], open:bool}}
+let fieldChats={};
+// Review/complete card state
+let reviewData=null;        // AI-generated improved version
+let reviewConversation=[];  // chat history
+let reviewCardRef=null;     // card being reviewed
+let pendingWord="";    // palabra actual que se está procesando
+let tipoHint="auto";   // hint de tipo para Gemini: auto|gramatica|verbo|frase
+
+function setTipoHint(tipo){
+  tipoHint=tipo;
+  document.querySelectorAll(".tipo-btn").forEach(b=>{
+    b.classList.remove("tipo-active");
+    if(b.dataset.tipo===tipo) b.classList.add("tipo-active");
+  });
+  // Update generate button label to show which AI will be used
+  const btn=document.getElementById("add-btn-gen");
+  if(btn&&!btn.disabled){
+    btn.textContent = (tipo==="gramatica") ? "✦ Generar con Claude" : "✨ Generar con Gemini";
+  }
+}
+
+// ── Parsear sinónimos + pronunciación ────────────────────────
+// Formatos:
+//   Normal:    "Word1 / Word2 (pron1 / pron2)"
+//   Japonés:   "漢字『かな』（Romaji） / 漢字2『かな2』（Romaji2）"
+//   Cada-pron: "지혜 (Jihye) / 현명 (Hyeonmyeong)"  ← cada segmento tiene su pron
+function parseSynPron(val){
+  if(!val||!String(val).trim()) return {synonyms:[],pron:""};
+  // Normalizar saltos de línea a espacios
+  const s = String(val).replace(/\n/g,' ').replace(/\r/g,'').trim();
+
+  // ── Japonés real: tiene hiragana o katakana + 『』 ────────────
+  const hasKana = /[\u3040-\u309f\u30a0-\u30ff]/.test(s);
+  if(s.includes('\u300e') && hasKana){ // 『
+    const rawParts = s.split(/\s*\/\s*/);
+    const chunks=[]; let buf="";
+    for(let p of rawParts){
+      buf = buf ? buf+" / "+p : p;
+      if((buf.match(/\u300e/g)||[]).length===(buf.match(/\u300f/g)||[]).length &&
+         (buf.match(/\uff08/g)||[]).length===(buf.match(/\uff09/g)||[]).length){
+        chunks.push(buf.trim()); buf="";
+      }
+    }
+    if(buf) chunks.push(buf.trim());
+    const synonyms=[],romajis=[];
+    for(let chunk of chunks){
+      const jp = chunk.match(/\uff08([^\uff09]+)\uff09\s*$/);
+      if(jp){
+        synonyms.push(chunk.slice(0,chunk.lastIndexOf('\uff08'+jp[1]+'\uff09')).trim());
+        romajis.push(jp[1].trim());
+      } else synonyms.push(chunk);
+    }
+    return {synonyms, pron:romajis.join(" / ")};
+  }
+
+  // ── Non-Latin con 『』erróneos: cada segmento word(pron) ────────
+  if(s.includes('\u300e')){ // 『 but no kana
+    const parts = s.split(/\s*\/\s*/);
+    const synonyms=[],prons=[];
+    for(let part of parts){
+      const clean = part.replace(/\u300e[^\u300f]*\u300f/g,'').trim();
+      const pm = clean.match(/^(.+?)\s*[(（]([^)）]+)[)）]\s*$/);
+      if(pm && pm[1].trim()){ synonyms.push(pm[1].trim()); prons.push(pm[2].trim()); }
+      else{
+        const pm2 = part.match(/[(（]([^)）]+)[)）]\s*$/);
+        const word = clean.replace(/[(（][^)）]+[)）]/g,'').trim()||clean;
+        if(word) synonyms.push(word);
+        if(pm2) prons.push(pm2[1].trim());
+      }
+    }
+    if(synonyms.length) return {synonyms, pron:prons.join(" / ")};
+  }
+
+  // ── Detectar si CADA segmento tiene su propia pronunciación ────
+  // ej: "지혜 (Jihye) / 현명 (Hyeonmyeong)" — cada parte tiene (pron)
+  const parts = s.split(/\s*\/\s*/);
+  if(parts.length > 1){
+    const allHavePron = parts.every(p => /[(（][^)）]+[)）]\s*$/.test(p.trim()));
+    if(allHavePron){
+      const synonyms=[],prons=[];
+      for(let part of parts){
+        const pm = part.trim().match(/^(.+?)\s*[(（]([^)）]+)[)）]\s*$/);
+        if(pm){ synonyms.push(pm[1].trim()); prons.push(pm[2].trim()); }
+        else synonyms.push(part.trim());
+      }
+      return {synonyms, pron:prons.join(" / ")};
+    }
+  }
+
+  // ── Normal: todos los sinónimos con una pron compartida al final ─
+  // "Word1 / Word2 (pron1 / pron2)"
+  const m = s.match(/^(.+?)\s*[(（]([^)）]+)[)）]\s*$/s);
+  if(m){
+    const raw=m[1].trim(), pron=m[2].trim();
+    if(raw.includes(' vs ')||raw.includes(' VS ')) return {synonyms:[raw],pron};
+    return {synonyms:raw.split('/').map(x=>x.trim()).filter(Boolean), pron};
+  }
+  if(s.includes(' vs ')||s.includes(' VS ')) return {synonyms:[s],pron:""};
+  return {synonyms:s.split('/').map(x=>x.trim()).filter(Boolean), pron:""};
+}
+
+// ── Parsear conjugaciones ────────────────────────────────────
+// Formato: "eat / ate / will eat / eats / eating"
+function parseConjugation(val){
+  if(!val||!String(val).trim()||String(val).trim()==="NA") return [];
+  const parts = String(val).split('/').map(s=>s.trim()).filter(Boolean);
+  return parts;
+}
+
+const CONJ_LABELS = {
+  "Inglés":  ["presente","pasado","futuro","3ª persona","progresivo","otros"],
+  "Francés": ["presente","pasado","futuro","imperativo","otros"],
+  "Japonés": ["presente (ます)","gerundio (て)","pasado","negativo","neg-pasado","otros"],
+  "Coreano": ["presente","conector","pasado","negativo","otros"],
+  "Italiano":["presente","imperfecto","futuro","imperativo","otros"],
+  "Chino":   ["aspecto 了","aspecto 过","aspecto 着","otros"],
+  "Árabe":   ["presente (مضارع)","pasado (ماضي)","imperativo","otros"],
+  "Alemán":  ["presente","pasado","futuro","3ª persona","otros"],
+};
+
+// ── Progreso ──────────────────────────────────────────────────
+function pk(c){return(c.espanol||"")+"§"+(c.tema||"");}
+function getProg(c){
+  const local=JSON.parse(localStorage.getItem(SK)||"{}")[pk(c)];
+  const sOk=parseInt(c.ok)||0,sNo=parseInt(c.no)||0,sStr=parseInt(c.streak)||0;
+  if(!local||(sOk+sNo>local.ok+local.no)) return{ok:sOk,no:sNo,streak:sStr};
+  return local;
+}
+function saveProg(c,ok){
+  const a=JSON.parse(localStorage.getItem(SK)||"{}");
+  const k=pk(c),p=getProg(c);
+  if(ok){p.ok++;p.streak++;}else{p.no++;p.streak=0;}
+  a[k]=p; localStorage.setItem(SK,JSON.stringify(a));
+  const orig=allData.find(r=>r.espanol===c.espanol&&r.tema===c.tema);
+  if(orig){orig.ok=p.ok;orig.no=p.no;orig.streak=p.streak;marcarCambio();}
+}
+function clearProgress(){localStorage.removeItem(SK);localStorage.removeItem(SK_LANG);renderStats();}
+function isMastered(c){return getProg(c).streak>=3;}
+function isPending(c){const p=getProg(c);return(p.no>0&&!isMastered(c))||p.ok+p.no===0;}
+
+// ── Progreso POR IDIOMA ───────────────────────────────────────
+// Columnas en Sheet: ok_Inglés, no_Inglés, streak_Inglés, etc. (el Apps Script las crea solo)
+const SK_LANG="fc_prog_lang_v1";
+function getProgLang(c,langKey){
+  const store=JSON.parse(localStorage.getItem(SK_LANG)||"{}");
+  const local=store[pk(c)+"§"+langKey];
+  const sOk=parseInt(c["ok_"+langKey])||0, sNo=parseInt(c["no_"+langKey])||0, sStr=parseInt(c["streak_"+langKey])||0;
+  if(!local||(sOk+sNo>local.ok+local.no)) return{ok:sOk,no:sNo,streak:sStr};
+  return local;
+}
+function saveProgLang(c,langKey,ok){
+  const store=JSON.parse(localStorage.getItem(SK_LANG)||"{}");
+  const k=pk(c)+"§"+langKey, p=getProgLang(c,langKey);
+  if(ok){p.ok++;p.streak++;}else{p.no++;p.streak=0;}
+  store[k]=p; localStorage.setItem(SK_LANG,JSON.stringify(store));
+  const orig=allData.find(r=>r.espanol===c.espanol&&r.tema===c.tema);
+  if(orig){orig["ok_"+langKey]=p.ok;orig["no_"+langKey]=p.no;orig["streak_"+langKey]=p.streak;marcarCambio();}
+  const dc=deck.find(r=>r.espanol===c.espanol&&r.tema===c.tema);
+  if(dc){dc["ok_"+langKey]=p.ok;dc["no_"+langKey]=p.no;dc["streak_"+langKey]=p.streak;}
+  return p;
+}
+// Marca ✓/✗ para un idioma en la tarjeta actual (sin avanzar de tarjeta)
+function doScoreLang(langKey, ok){
+  const card=deck[idx]; if(!card) return;
+  const p=saveProgLang(card,langKey,ok);
+  // Actualizar SOLO el indicador de ese idioma, sin re-render (para no perder el scroll)
+  const el=document.getElementById("lprog-"+cssSafe(langKey));
+  if(el) el.innerHTML=langProgHtml(p);
+  const bOk=document.getElementById("lok-"+cssSafe(langKey));
+  const bNo=document.getElementById("lno-"+cssSafe(langKey));
+  if(bOk&&bNo){
+    bOk.style.opacity = ok?"1":".45";
+    bNo.style.opacity = ok?".45":"1";
+    setTimeout(()=>{bOk.style.opacity="1";bNo.style.opacity="1";},600);
+  }
+}
+function cssSafe(s){return String(s).replace(/[^a-zA-Z0-9]/g,"_");}
+function langProgHtml(p){
+  if(p.ok+p.no===0) return "";
+  const dots=[...Array(Math.min(p.ok,6))].map(()=>`<span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--green);margin:0 1px;"></span>`).join("")+
+             [...Array(Math.min(p.no,6))].map(()=>`<span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--red);margin:0 1px;"></span>`).join("");
+  return dots+(p.streak>=3?' <span style="font-size:10px;">⭐</span>':"");
+}
+
+// ── Texto a voz (pronunciación con el dispositivo) ────────────
+const TTS_LANG={espanol:"es-ES","Inglés":"en-GB","Francés":"fr-FR","Japonés":"ja-JP","Coreano":"ko-KR","Italiano":"it-IT","Chino":"zh-CN","Árabe":"ar-SA","Alemán":"de-DE"};
+function speak(text, langKey){
+  if(!("speechSynthesis" in window)){showToast("Tu dispositivo no soporta lectura en voz");return;}
+  // Limpiar: quitar pronunciación/romaji entre paréntesis y marcas japonesas de kana
+  let t=String(text||"")
+    .replace(/（[^）]*）/g,"")   // paréntesis japoneses (romaji)
+    .replace(/\([^)]*\)/g,"")    // paréntesis latinos (pronunciación)
+    .replace(/『/g," ").replace(/』/g," ")
+    .replace(/\s+/g," ").trim();
+  if(!t) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);
+  u.lang=TTS_LANG[langKey]||"es-ES";
+  u.rate=0.9;
+  // Buscar una voz del idioma si existe
+  const voices=speechSynthesis.getVoices();
+  const v=voices.find(v=>v.lang===u.lang)||voices.find(v=>v.lang.startsWith(u.lang.split("-")[0]));
+  if(v) u.voice=v;
+  speechSynthesis.speak(u);
+}
+// Precargar voces (algunos navegadores las cargan async)
+if("speechSynthesis" in window){ speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices(); }
+
+// ── Carga automática ──────────────────────────────────────────
+window.addEventListener('load',()=>{
+  fetch(SCRIPT_URL)
+    .then(r=>{if(!r.ok)throw new Error();return r.json();})
+    .then(data=>{
+      if(data.status!=='ok'||!data.data?.length) throw new Error();
+      initData(data.data,"☁ Google Sheets · "+data.data.length+" tarjetas");
+    })
+    .catch(()=>{
+      document.getElementById("loading-screen").style.display="none";
+      document.getElementById("load-screen").style.display="block";
+    });
+});
+
+function handleDrop(e){e.preventDefault();document.getElementById("drop-zone").classList.remove("drag");handleFile(e.dataTransfer.files[0]);}
+function handleFile(f){
+  if(!f||!f.name.endsWith(".csv")){showErr("file-err","Selecciona un archivo .csv");return;}
+  isFileMode=true;
+  Papa.parse(f,{header:true,skipEmptyLines:true,
+    complete(r){
+      const rows=r.data.filter(x=>x.espanol&&x.espanol.trim());
+      if(!rows.length){showErr("file-err","CSV sin datos.");return;}
+      initData(rows,f.name+" · "+rows.length+" tarjetas");
+    }
+  });
+}
+function showErr(id,msg){const e=document.getElementById(id);e.textContent=msg;e.style.display="block";}
+
+function initData(rows,label){
+  allData=rows;
+  document.getElementById("src-lbl").textContent=label;
+  document.getElementById("loading-screen").style.display="none";
+  document.getElementById("load-screen").style.display="none";
+  document.getElementById("main-ui").style.display="block";
+  ["btn-add","btn-search","btn-table","btn-stats","btn-hist"].forEach(id=>document.getElementById(id).style.display="inline-block");
+  buildLangBtns();buildLangBtnsReverso();populateFilters();buildDeck();
+  setTimeout(updateMasteryBtnLabel, 100);
+}
+
+// ── Lang buttons ──────────────────────────────────────────────
+function buildLangBtns(){
+  const row=document.getElementById("lang-row");row.innerHTML="";
+  IDIOMAS.forEach(id=>{
+    const b=document.createElement("button");
+    b.className="pill"+(id.key===idiomaFrente?" on":"");
+    b.dataset.key=id.key;
+    b.textContent=id.flag+" "+id.label;
+    b.onclick=()=>setIdioma(id.key);
+    row.appendChild(b);
+  });
+}
+function setIdioma(k){idiomaFrente=k;document.querySelectorAll("#lang-row .pill").forEach(b=>b.classList.toggle("on",b.dataset.key===k));buildDeck();}
+
+// ── Lang buttons (reverso — selección múltiple) ────────────────
+function buildLangBtnsReverso(){
+  const row=document.getElementById("lang-row-reverso");row.innerHTML="";
+  IDIOMAS.forEach(id=>{
+    const b=document.createElement("button");
+    b.className="pill"+(idiomasReverso.includes(id.key)?" on":"");
+    b.dataset.key=id.key;
+    b.textContent=id.flag+" "+id.label;
+    b.onclick=()=>setIdiomaReverso(id.key);
+    row.appendChild(b);
+  });
+  updateReversoAllBtn();
+}
+function setIdiomaReverso(k){
+  const idx=idiomasReverso.indexOf(k);
+  if(idx>-1){
+    if(idiomasReverso.length===1){ showToast("Debe quedar al menos 1 idioma seleccionado"); return; }
+    idiomasReverso.splice(idx,1);
+  } else idiomasReverso.push(k);
+  document.querySelectorAll('#lang-row-reverso .pill').forEach(b=>b.classList.toggle("on",idiomasReverso.includes(b.dataset.key)));
+  updateReversoAllBtn();
+  if(flipped) render();
+  renderHistory();
+}
+function selectAllReverso(){
+  idiomasReverso=IDIOMAS.map(i=>i.key);
+  document.querySelectorAll('#lang-row-reverso .pill').forEach(b=>b.classList.add("on"));
+  updateReversoAllBtn();
+  if(flipped) render();
+  renderHistory();
+}
+function updateReversoAllBtn(){
+  const btn=document.getElementById("btn-reverso-all");
+  if(!btn) return;
+  const allOn = idiomasReverso.length===IDIOMAS.length;
+  btn.classList.toggle("on",allOn);
+}
+
+// ── Filtros ───────────────────────────────────────────────────
+function populateFilters(){
+  const temas=["Todos",...new Set(allData.map(r=>r.tema).filter(Boolean).sort())];
+  const cats= ["Todas",...new Set(allData.map(r=>r.categoria).filter(Boolean).sort())];
+  document.getElementById("f-tema").innerHTML=temas.map(t=>`<option>${t}</option>`).join("");
+  document.getElementById("f-cat").innerHTML=cats.map(c=>`<option>${c}</option>`).join("");
+  const lecciones=["Todas",...new Set(
+    allData.map(r=>r.leccion).filter(v=>v&&String(v).trim()&&String(v).trim()!=="nan")
+    .map(v=>String(v).trim()).sort((a,b)=>{
+      const na=parseInt(a.replace(/\D/g,""))||0;
+      const nb=parseInt(b.replace(/\D/g,""))||0;
+      return na-nb;
+    })
+  )];
+  document.getElementById("f-lec").innerHTML=lecciones.map(l=>`<option>${l}</option>`).join("");
+}
+function applyFilters(){
+  filtroTema   = document.getElementById("f-tema").value;
+  filtroCat    = document.getElementById("f-cat").value;
+  filtroMode   = document.getElementById("f-mode").value;
+  filtroLeccion= document.getElementById("f-lec").value;
+  buildDeck();
+  if(document.getElementById("table-panel")?.classList.contains("on")) renderTable();
+}
+
+// ── Deck ──────────────────────────────────────────────────────
+function shuffle(a){const arr=[...a];for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
+function buildDeck(){
+  let d=allData;
+  if(filtroTema!=="Todos")d=d.filter(r=>r.tema===filtroTema);
+  if(filtroCat!=="Todas")d=d.filter(r=>r.categoria===filtroCat);
+  d=d.filter(r=>r[idiomaFrente]&&String(r[idiomaFrente]).trim());
+  if(filtroMode==="pending")d=d.filter(r=>isPending(r));
+  if(filtroMode==="mastered")d=d.filter(r=>isMastered(r));
+  if(filtroLeccion!=="Todas") d=d.filter(r=>String(r.leccion||"").trim()===filtroLeccion);
+  // Mastery mode: only cards marked repasar=true AND not yet mastered
+  if(masteryMode){
+    const repasarSet = d.filter(r=>String(r.repasar||"").trim().toLowerCase()==="true");
+    d = repasarSet.filter(r=>!isMastered(r));
+    // If all mastered, show celebration
+    if(d.length===0 && repasarSet.length>0){
+      d=repasarSet; // show them all again as review
+    }
+  }
+  // Order mode vs random
+  if(deckMode==="random") deck=shuffle(d);
+  else deck=[...d]; // keep original order from sheet
+  idx=0;flipped=false;editingKey=null;fieldChats={};
+  score={ok:0,no:0,total:0};sessionHistory=[];
+  updateScore();renderHistory();render();
+}
+
+// ── Score ─────────────────────────────────────────────────────
+function updateScore(){
+  const tot=deck.length;
+  document.getElementById("s-ok").textContent=score.ok;
+  document.getElementById("s-no").textContent=score.no;
+  document.getElementById("prog-lbl").textContent=score.total+" / "+tot;
+  document.getElementById("prog-fill").style.width=(tot>0?Math.round(score.total/tot*100):0)+"%";
+}
+function doScore(correct){
+  fieldChats={}; // reset per-field chats for new card
+  const card=deck[idx];
+  saveProg(card,correct);
+  sessionHistory.push({card,correct});
+  if(correct)score.ok++;else score.no++;
+  score.total++;updateScore();renderHistory();
+  if(activePanel==="stats")renderStats();
+  if(idx+1>=deck.length){render("finished");return;}
+  idx++;flipped=false;editingKey=null;render();
+}
+
+// ── Panels ────────────────────────────────────────────────────
+function togglePanel(name){
+  const same=activePanel===name;
+  ["hist","stats"].forEach(n=>{
+    document.getElementById("panel-"+n).style.display="none";
+    document.getElementById("btn-"+n).classList.remove("on");
+  });
+  if(!same){
+    activePanel=name;
+    document.getElementById("panel-"+name).style.display="block";
+    document.getElementById("btn-"+name).classList.add("on");
+    if(name==="stats")renderStats();
+    if(name==="hist")renderHistory();
+  }else{activePanel=null;}
+}
+
+function toggleAdd(){
+  const p=document.getElementById("add-panel");
+  const on=p.classList.toggle("on");
+  document.getElementById("btn-add").classList.toggle("on",on);
+  if(document.getElementById("search-panel").classList.contains("on")){
+    document.getElementById("search-panel").classList.remove("on");
+    document.getElementById("btn-search").classList.remove("on");
+  }
+  if(on){
+    resetAddPanel();
+    setTimeout(()=>document.getElementById("add-input").focus(),100);
+  }
+}
+
+function toggleSearch(){
+  const p=document.getElementById("search-panel");
+  const on=p.classList.toggle("on");
+  document.getElementById("btn-search").classList.toggle("on",on);
+  if(document.getElementById("add-panel").classList.contains("on")){
+    document.getElementById("add-panel").classList.remove("on");
+    document.getElementById("btn-add").classList.remove("on");
+  }
+  if(on) setTimeout(()=>document.getElementById("search-input").focus(),100);
+}
+
+// ── Búsqueda ──────────────────────────────────────────────────
+function norm(s){
+  return String(s||"").toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+}
+
+function doSearch(){
+  const q=norm(document.getElementById("search-input").value.trim());
+  const res=document.getElementById("search-results");
+  const cnt=document.getElementById("sr-count");
+  if(!q){res.innerHTML='<div class="sr-empty">Escribe para buscar…</div>';cnt.textContent="";return;}
+
+  const matches=allData.filter(r=>{
+    // Buscar en todos los campos — incluyendo notas, ejemplos, estructura
+    return Object.values(r).some(v=>norm(String(v||"")).includes(q));
+  }).slice(0,40);
+
+  cnt.textContent=matches.length+" resultado"+(matches.length!==1?"s":"");
+  if(!matches.length){
+    res.innerHTML=`<div class="sr-empty">Sin resultados para "<strong>${esc(q)}</strong>"</div>`;
+    // El botón de agregar aparece abajo siempre — ver más abajo
+  }
+
+  res.innerHTML=matches.map((r,i)=>{
+    const espParsed=parseSynPron(r.espanol);
+    const langs=IDIOMAS.filter(id=>id.key!=="espanol").map(id=>{
+      const p=parseSynPron(r[id.key]||"");
+      return p.synonyms.length&&p.synonyms[0]!=="NA"?id.flag+" "+p.synonyms[0]:"";
+    }).filter(Boolean).slice(0,4).join("  ");
+    return`<div class="sr-item" onclick="jumpToCard(${i})">
+      <div class="sr-esp">${esc(espParsed.synonyms[0]||"")}${espParsed.pron?` <span style="font-size:11px;color:var(--text3);font-style:italic;">(${esc(espParsed.pron)})</span>`:""}</div>
+      ${langs?`<div class="sr-langs">${esc(langs)}</div>`:""}
+      <div class="sr-cat">${esc(r.categoria||"")}${r.dificultad&&r.dificultad!=="NA"?" · "+r.dificultad:""}</div>
+    </div>`;
+  }).join("");
+  window._searchMatches=matches;
+
+  // Botón agregar — siempre al fondo, con el texto exacto que buscó
+  res.innerHTML += `<div style="padding:10px 12px;border-top:1px solid var(--bd);margin-top:4px;">
+    <button class="btn" style="width:100%;background:var(--text);color:var(--bg);border:none;font-weight:600;padding:10px;" 
+      onclick="addFromSearch('${esc(q).replace(/'/g,"\\'")}')">✨ Agregar "${esc(q)}" con Gemini</button>
+  </div>`;
+}
+
+function clearSearch(){
+  document.getElementById("search-input").value="";
+  doSearch();
+}
+
+function addFromSearch(word){
+  toggleSearch();
+  const addPanel = document.getElementById("add-panel");
+  if(!addPanel.classList.contains("on")) toggleAdd();
+  const inp = document.getElementById("add-input");
+  inp.value = word;
+  pendingWord = ""; // reset — user hasn't confirmed yet
+  // Reset tipo to auto, let user choose before generating
+  setTipoHint("auto");
+  // Just focus, don't auto-generate
+  setTimeout(()=>{ inp.focus(); inp.select(); }, 150);
+}
+
+function jumpToCard(i){
+  const card=window._searchMatches?.[i];
+  if(!card) return;
+  const di=deck.findIndex(d=>d.espanol===card.espanol&&d.tema===card.tema);
+  if(di>=0){ idx=di; flipped=false; editingKey=null; }
+  else { deck.unshift(card); idx=0; flipped=false; editingKey=null; }
+  toggleSearch();
+  render();
+}
+
+// ── Historial ────────────────────────────────────────────────
+function renderHistory(){
+  const list=document.getElementById("hist-list");
+  if(!sessionHistory.length){
+    list.innerHTML='<div class="empty">Aún no has revisado ninguna tarjeta.</div>';return;
+  }
+  const otros=IDIOMAS.filter(i=>i.key!==idiomaFrente && idiomasReverso.includes(i.key));
+  list.innerHTML=[...sessionHistory].reverse().map((h,i)=>{
+    const c=h.card;
+    const front=parseSynPron(c[idiomaFrente]);
+    const str=otros.map(id=>{
+      const p=parseSynPron(c[id.key]);
+      return p.synonyms.length?id.flag+" "+p.synonyms[0]:id.flag+" —";
+    }).join("  ");
+    const realIdx=sessionHistory.length-1-i;
+    return`<div class="hist-item" onclick="jumpToHistory(${realIdx})" style="cursor:pointer;">
+      <div class="badge ${h.correct?"b-ok":"b-no"}">${h.correct?"✓":"✗"}</div>
+      <div style="flex:1;min-width:0;">
+        <div class="hist-word">${esc(front.synonyms[0]||"")}</div>
+        ${front.pron?`<div class="hist-pron">(${esc(front.pron)})</div>`:""}
+        ${idiomaFrente!=="espanol"?`<div class="hist-esp">🇪🇸 ${esc(parseSynPron(c.espanol).synonyms[0]||"")}</div>`:""}
+        <div class="hist-langs">${esc(str)}</div>
+      </div>
+      <div style="font-size:18px;color:var(--text3);flex-shrink:0;">›</div>
+    </div>`;
+  }).join("");
+}
+
+function jumpToHistory(histIdx){
+  const card=sessionHistory[histIdx]?.card;
+  if(!card) return;
+  const di=deck.findIndex(d=>d.espanol===card.espanol&&d.tema===card.tema);
+  if(di>=0){ idx=di; }
+  else { deck.unshift(card); idx=0; }
+  flipped=false; editingKey=null;
+  togglePanel('hist');
+  render();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ── Stats ────────────────────────────────────────────────────
+function renderStats(){
+  const all=JSON.parse(localStorage.getItem(SK)||"{}");
+  const keys=Object.keys(all);
+  const mastered=keys.filter(k=>all[k].streak>=3).length;
+  const pending=keys.filter(k=>all[k].no>0&&all[k].streak<3).length;
+  const totalOk=keys.reduce((s,k)=>s+all[k].ok,0);
+  const totalNo=keys.reduce((s,k)=>s+all[k].no,0);
+  document.getElementById("stats-grid").innerHTML=`
+    <div class="stat-card"><div class="stat-n">${keys.length}</div><div class="stat-l">palabras vistas</div></div>
+    <div class="stat-card"><div class="stat-n" style="color:var(--green)">${mastered}</div><div class="stat-l">dominadas ⭐</div></div>
+    <div class="stat-card"><div class="stat-n" style="color:var(--red)">${pending}</div><div class="stat-l">pendientes</div></div>
+    <div class="stat-card"><div class="stat-n">${totalOk+totalNo>0?Math.round(totalOk/(totalOk+totalNo)*100):0}%</div><div class="stat-l">aciertos totales</div></div>`;
+
+  // ── Por tema: % de tarjetas dominadas (racha ≥ 3) en cada tema ──
+  const temas=[...new Set(allData.map(r=>r.tema).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+  document.getElementById("stats-by-tema").innerHTML = temas.length===0
+    ? "<div class='empty'>Sin temas aún.</div>"
+    : temas.map(t=>{
+        const rows=allData.filter(r=>r.tema===t);
+        const dominadas=rows.filter(r=>isMastered(r)).length;
+        const pct=rows.length?Math.round(dominadas/rows.length*100):0;
+        return `<div class="stat-bar-row">
+          <div class="stat-bar-lbl"><span>${esc(t)}</span><span class="stat-bar-n">${dominadas}/${rows.length}</span></div>
+          <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
+        </div>`;
+      }).join("");
+
+  // ── Por idioma: progreso REAL con los botones ✓/✗ de cada idioma ──
+  document.getElementById("stats-by-idioma").innerHTML = IDIOMAS.map(id=>{
+    const withLang=allData.filter(r=>r[id.key]&&String(r[id.key]).trim()&&String(r[id.key]).trim()!=="NA");
+    if(!withLang.length) return "";
+    const evaluated=withLang.filter(r=>{const p=getProgLang(r,id.key);return p.ok+p.no>0;});
+    const dominadas=withLang.filter(r=>getProgLang(r,id.key).streak>=3).length;
+    const totOk=evaluated.reduce((s,r)=>s+getProgLang(r,id.key).ok,0);
+    const totNo=evaluated.reduce((s,r)=>s+getProgLang(r,id.key).no,0);
+    const pct=withLang.length?Math.round(dominadas/withLang.length*100):0;
+    const acc=totOk+totNo>0?` · ${Math.round(totOk/(totOk+totNo)*100)}% aciertos`:"";
+    return `<div class="stat-bar-row">
+      <div class="stat-bar-lbl"><span>${id.flag} ${id.label}</span><span class="stat-bar-n">⭐ ${dominadas}/${withLang.length}${acc}</span></div>
+      <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
+    </div>`;
+  }).join("");
+
+  const wl=keys.map(k=>({word:k.split("§")[0],tema:k.split("§")[1]||"",p:all[k]})).sort((a,b)=>b.p.no-a.p.no).slice(0,25);
+  document.getElementById("stats-words").innerHTML=wl.length===0
+    ?"<div class='empty'>Aún no hay progreso.</div>"
+    :wl.map(({word,tema,p})=>{
+      const dots=[...Array(Math.min(p.ok,8))].map(()=>'<div class="dot dot-ok"></div>').join("")+
+                 [...Array(Math.min(p.no,8))].map(()=>'<div class="dot dot-no"></div>').join("");
+      return`<div class="word-row" onclick="jumpToCardByKey('${escAttr(word).replace(/'/g,"\\'")}','${escAttr(tema).replace(/'/g,"\\'")}')" style="cursor:pointer;" title="Ir a esta tarjeta">
+        <span>${esc(word)}${p.streak>=3?" ⭐":""} <span style="opacity:.4;font-size:11px;">›</span></span><div class="dots">${dots}</div></div>`;
+    }).join("");
+}
+
+// Saltar a una tarjeta desde las listas de progreso
+function jumpToCardByKey(espanol, tema){
+  const card=allData.find(r=>r.espanol===espanol&&(!tema||r.tema===tema))
+    ||allData.find(r=>r.espanol===espanol);
+  if(!card){showToast("No encontré esa tarjeta");return;}
+  const di=deck.findIndex(d=>d.espanol===card.espanol&&d.tema===card.tema);
+  if(di>=0){ idx=di; }
+  else { deck.unshift(card); idx=0; }
+  flipped=false; editingKey=null;
+  if(activePanel) togglePanel(activePanel);
+  render();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ── ADD WORD — con clarificación, duplicado y feedback ────────
+
+function resetAddPanel(){
+  addPreviewData=null;
+  aiConversation=[];
+  pendingWord="";
+  tipoHint="auto";
+  document.querySelectorAll(".tipo-btn").forEach(b=>{
+    b.classList.remove("tipo-active");
+    if(b.dataset.tipo==="auto") b.classList.add("tipo-active");
+  });
+  document.getElementById("add-preview").classList.remove("on");
+  document.getElementById("dup-box").classList.remove("on");
+  document.getElementById("clarify-box").classList.remove("on");
+  document.getElementById("chat-wrap").classList.remove("on");
+  document.getElementById("chat-history").innerHTML="";
+  document.getElementById("add-btns").innerHTML=`<button class="btn-lg" id="add-btn-gen" onclick="addWord()">✨ Generar con Gemini</button>`;
+}
+
+function setBtnLoading(loading){
+  const btn=document.getElementById("add-btn-gen");
+  if(!btn) return;
+  btn.disabled=loading;
+  if(loading){
+    const iaName = (tipoHint==="gramatica"||tipoHint==="claude_fallback") ? "Claude ✦" : "Gemini ✨";
+    btn.textContent="⏳ "+iaName+" pensando…";
+  } else {
+    const iaLabel = (tipoHint==="gramatica") ? "✦ Generar con Claude" : "✨ Generar con Gemini";
+    btn.textContent=iaLabel;
+  }
+}
+
+// Detectar si el input está en otro idioma (heurística simple)
+function looksNonSpanish(text){
+  // Japonés/chino
+  if(/[\u3000-\u9fff\uff00-\uffef]/.test(text)) return true;
+  // Palabras comunes en inglés sin tilde que no son español
+  const enWords=/\b(the|this|that|with|from|about|which|their|there|where|would|could|should|have|been|what|when|salience|prominence|relevance|coherence|inference|cognition)\b/i;
+  if(enWords.test(text)) return true;
+  return false;
+}
+
+async function addWord(){
+  const input=document.getElementById("add-input").value.trim();
+  if(!input) return;
+  pendingWord=input;
+
+  document.getElementById("dup-box").classList.remove("on");
+  document.getElementById("clarify-box").classList.remove("on");
+  document.getElementById("add-preview").classList.remove("on");
+
+  // Si parece otro idioma, primero pedir clarificación
+  if(looksNonSpanish(input) && aiConversation.length===0){
+    await requestClarify(input);
+    return;
+  }
+
+  setBtnLoading(true);
+  try {
+    const body={action:"add", word:input, conversacion: aiConversation, tipoHint: tipoHint};
+    const res=await postGAS(body);
+
+    if(res.status==="quota"){
+      setBtnLoading(false);
+      showQuotaDialog(input);
+      return;
+    }
+    if(res.status==="duplicate"){
+      addPreviewData = res.generated || res.existing;
+      if(res.aiRaw) aiConversation.push({role:"assistant", content: res.aiRaw});
+      showDuplicate(res.existing, res.generated, input);
+      setBtnLoading(false);
+      return;
+    }
+    if(res.status!=="éxito") throw new Error(res.message||"Error desconocido");
+
+    addPreviewData=res.row;
+    aiConversation.push({role:"user", content:`Genera la fila para: "${input}"`});
+    aiConversation.push({role:"assistant", content: res.aiRaw||JSON.stringify(res.row)});
+
+    showAddPreview(res.row);
+    document.getElementById("chat-wrap").classList.add("on");
+    
+    // Check if languages are empty — warn user
+    const emptyLangs=["Japonés","Inglés","Francés"].filter(l=>!res.row[l]||String(res.row[l]).trim()==="");
+    if(emptyLangs.length>0){
+      appendChatMsg("ai","⚠️ Gemini no completó: "+emptyLangs.join(", ")+". Puedes pedirme que los complete o guardar y usar el botón 'Completar con IA' en la tarjeta.");
+    } else {
+      appendChatMsg("ai","Generé la entrada. Si quieres que ajuste algo (significado, sinónimos, conjugación…), escríbelo abajo.");
+    }
+  } catch(e){
+    if(e.message&&e.message.includes("QUOTA_EXCEEDED")) showQuotaDialog(pendingWord||input);
+    else alert("Error: "+e.message);
+  }
+  setBtnLoading(false);
+}
+
+async function requestClarify(word){
+  setBtnLoading(true);
+  try {
+    const res=await postGAS({action:"clarify", word:word, conversacion:[]});
+    if(res.status==="clarify" && res.opciones?.length){
+      showClarify(res.opciones, res.palabra_detectada||word, res.idioma_detectado||"");
+    } else {
+      // Si no pudo clarificar, generar directo
+      await addWord();
+    }
+  } catch(e){
+    await addWord(); // fallback
+  }
+  setBtnLoading(false);
+}
+
+function showClarify(opciones, palabraDetectada, idiomaDetectado){
+  const box=document.getElementById("clarify-box");
+  const msg=document.getElementById("clarify-msg");
+  const opts=document.getElementById("clarify-opts");
+  msg.textContent=`Detecté "${palabraDetectada}" en ${idiomaDetectado||"otro idioma"}. ¿A cuál significado en español te refieres?`;
+  opts.innerHTML=opciones.map((op,i)=>
+    `<button class="clarify-opt" onclick="chooseClarify(${i},'${esc(op)}')">${esc(op)}</button>`
+  ).join("");
+  box.classList.add("on");
+}
+
+async function chooseClarify(i, significadoEsp){
+  document.getElementById("clarify-box").classList.remove("on");
+  // Agregar el contexto al historial y generar
+  aiConversation.push({role:"user", content:`El usuario escribió: "${pendingWord}". Se refiere al significado en español: "${significadoEsp}". Genera la fila completa usando "${significadoEsp}" como base española.`});
+  setBtnLoading(true);
+  try {
+    const res=await postGAS({action:"feedback", word:pendingWord, conversacion:aiConversation, tipoHint: tipoHint});
+    if(res.status!=="éxito") throw new Error(res.message||"Error");
+    addPreviewData=res.row;
+    aiConversation.push({role:"assistant", content: res.aiRaw||JSON.stringify(res.row)});
+    showAddPreview(res.row);
+    document.getElementById("chat-wrap").classList.add("on");
+    appendChatMsg("ai","Listo, usé '"+significadoEsp+"' como base. ¿Quieres ajustar algo más?");
+  } catch(e){ alert("Error: "+e.message); }
+  setBtnLoading(false);
+}
+
+function hideClarify(){ document.getElementById("clarify-box").classList.remove("on"); }
+
+function showDuplicate(existing, generated, inputWord){
+  const box=document.getElementById("dup-box");
+  document.getElementById("dup-word").textContent=existing.espanol||"";
+  const langs=[
+    existing.Inglés?`🇬🇧 ${parseSynPron(existing.Inglés).synonyms[0]||""}`:null,
+    existing.Japonés?`🇯🇵 ${parseSynPron(existing.Japonés).synonyms[0]||""}`:null,
+    existing.Francés?`🇫🇷 ${parseSynPron(existing.Francés).synonyms[0]||""}`:null,
+  ].filter(Boolean).join("  ");
+  let dupText = langs;
+  // Si la IA generó una versión diferente (ej: con tilde distinta), mostrarlo
+  if(generated && generated.espanol && normalizeWord(generated.espanol) !== normalizeWord(existing.espanol)){
+    dupText += `\n\n(La IA generó: "${generated.espanol}" — ya existe como "${existing.espanol}")`;
+  }
+  document.getElementById("dup-langs").textContent=dupText;
+  box.classList.add("on");
+}
+// Normalizar solo para comparación visual
+function normalizeWord(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s*\(.*?\)\s*/g,'').trim(); }
+
+function hideDup(){ document.getElementById("dup-box").classList.remove("on"); }
+
+async function forceAdd(){
+  hideDup();
+  // Ya tenemos addPreviewData con los datos generados por Gemini — mostrar directo
+  if(addPreviewData && addPreviewData.espanol){
+    showAddPreview(addPreviewData);
+    document.getElementById("chat-wrap").classList.add("on");
+    appendChatMsg("ai","Listo, aquí está la entrada. Confírmala o ajusta algo.");
+    return;
+  }
+  // Fallback: regenerar si no hay datos
+  setBtnLoading(true);
+  try {
+    const res=await postGAS({action:"feedback", word:pendingWord, conversacion:aiConversation.length>0?aiConversation:[{role:"user",content:`Genera la fila para: "${pendingWord}"`}]});
+    if(res.status!=="éxito") throw new Error(res.message||"Error");
+    addPreviewData=res.row;
+    aiConversation.push({role:"assistant", content: res.aiRaw||JSON.stringify(res.row)});
+    showAddPreview(res.row);
+    document.getElementById("chat-wrap").classList.add("on");
+    appendChatMsg("ai","Generé una nueva entrada. ¿La confirmas o ajustas algo?");
+  } catch(e){ alert("Error: "+e.message); }
+  setBtnLoading(false);
+}
+
+// ── Feedback / chat ───────────────────────────────────────────
+function appendChatMsg(role,text){
+  const box=document.getElementById("chat-history");
+  const div=document.createElement("div");
+  div.className="chat-msg "+role;
+  div.textContent=text;
+  box.appendChild(div);
+  box.scrollTop=box.scrollHeight;
+}
+
+async function sendFeedback(){
+  const input=document.getElementById("chat-input");
+  const msg=input.value.trim();
+  if(!msg) return;
+  input.value="";
+  appendChatMsg("user",msg);
+  aiConversation.push({role:"user", content: msg});
+
+  const btn=document.getElementById("add-btn-gen");
+  if(btn){btn.disabled=true;btn.textContent="⏳ Ajustando…";}
+
+  try {
+    const res=await postGAS({action:"feedback", word:pendingWord, conversacion:aiConversation, tipoHint: tipoHint});
+    if(res.status==="quota"){ showQuotaDialog(pendingWord); return; }
+    if(res.status!=="éxito") throw new Error(res.message||"Error");
+    addPreviewData=res.row;
+    aiConversation.push({role:"assistant", content: res.aiRaw||JSON.stringify(res.row)});
+    showAddPreview(res.row);
+    appendChatMsg("ai","Listo, actualicé la vista previa. ¿Algo más?");
+  } catch(e){
+    if(e.message&&(e.message.includes("quota")||e.message.includes("QUOTA"))) showQuotaDialog(pendingWord);
+    else appendChatMsg("ai","Error: "+e.message);
+  }
+  if(btn){btn.disabled=false;btn.textContent="✨ Generar con Gemini";}
+}
+
+// ── Preview de la entrada generada ───────────────────────────
+function showAddPreview(row){
+  const content=document.getElementById("add-preview-content");
+  const isGram = (row.tipo||"").toLowerCase()==="gramática" || (row.tema||"").toLowerCase()==="gramática";
+  let html="";
+
+  if(isGram){
+    // Vista especial para gramática — mostrar palabras + notas/ejemplos
+    IDIOMAS.forEach(id=>{
+      const p=parseSynPron(row[id.key]);
+      const nota=row["notas_"+id.key];
+      const ej=row["ejemplo_"+id.key];
+      const estr=row["estructura_"+id.key];
+      const ok=v=>v&&String(v).trim()&&!["NA","nan",""].includes(String(v).trim());
+      if(!p.synonyms.length&&!ok(nota)) return;
+      html+=`<div class="gram-preview">
+        <div class="gram-preview-title">${id.flag} ${id.label.toUpperCase()}</div>`;
+      if(p.synonyms.length){
+        html+=`<div class="gram-preview-words">${esc(p.synonyms.join(" / "))}</div>`;
+        if(p.pron) html+=`<div class="gram-preview-pron">(${esc(p.pron)})</div>`;
+      }
+      if(ok(estr)) html+=`<div style="font-size:11px;background:var(--amber-bg);color:var(--amber);padding:3px 7px;border-radius:4px;display:inline-block;margin-top:4px;">📐 ${esc(estr)}</div>`;
+      if(ok(nota)) html+=`<div class="gram-preview-note">${esc(String(nota).substring(0,200))}</div>`;
+      if(ok(ej))   html+=`<div class="gram-preview-ex">📝 ${esc(String(ej).substring(0,120))}</div>`;
+      html+=`</div>`;
+    });
+  } else {
+    // Vista normal — vocabulario/verbos
+    IDIOMAS.forEach(id=>{
+      const p=parseSynPron(row[id.key]);
+      const conjKey = id.key==="Japonés"?"conjugacion_Japonés":id.key==="Inglés"?"conjugacion_Inglés":id.key==="Francés"?"conjugacion_Francés":null;
+      const conjVal = conjKey?row[conjKey]:"";
+      const conjParts = parseConjugation(conjVal);
+      if(!p.synonyms.length){
+        html+=`<div class="pv-row">${id.flag} <span style="color:var(--text3);font-style:italic;">—</span></div>`;
+      } else {
+        html+=`<div class="pv-row">
+          <span style="font-size:11px;color:var(--text3);">${id.flag} ${id.label}</span><br>
+          <span class="pv-synonyms">${esc(p.synonyms.join(" / "))}</span>`;
+        if(p.pron) html+=`<div class="pv-pron">(${esc(p.pron)})</div>`;
+        if(conjParts.length){
+          const labels=CONJ_LABELS[id.key]||[];
+          html+=`<div class="pv-conj">⚙️ ${conjParts.map((c,i)=>{
+            if(!c||c==="NA") return "";
+            if(id.key==="Japonés"){
+              const pm=c.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+              if(pm) return `<b>${labels[i]||""}:</b> ${esc(pm[1].trim())} <i style="font-size:10px;">(${esc(pm[2].trim())})</i>`;
+            }
+            return `<b>${labels[i]||""}:</b> ${esc(c)}`;
+          }).filter(Boolean).join(" · ")}</div>`;
+        }
+        html+=`</div>`;
+      }
+    });
+  }
+
+  html+=`<div style="font-size:12px;color:var(--text2);margin-top:6px;">📂 ${esc(row.tema||"")} · ${esc(row.categoria||"")} · ${esc(row.dificultad||"")}</div>`;
+  content.innerHTML=html;
+
+  // Debug: log what we got
+  console.log("Preview data:", JSON.stringify(addPreviewData, null, 2));
+  document.getElementById("add-preview").classList.add("on");
+  document.getElementById("add-btns").innerHTML=`
+    <button class="btn-lg" style="background:var(--green-bg);color:var(--green);flex:2;" onclick="confirmAdd()">✓ Confirmar y guardar</button>
+    <button class="btn" onclick="resetAddPanel()" style="flex:1;">✗ Cancelar</button>`;
+}
+
+async function confirmAdd(){
+  if(!addPreviewData) return;
+  const btn=document.querySelectorAll("#add-btns button")[0];
+  if(btn){btn.textContent="⏳ Guardando…";btn.disabled=true;}
+
+  try {
+    const rowToUse = addPreviewData;
+    // Limpiar campo interno antes de enviar
+    const toSave = Object.assign({}, rowToUse);
+    delete toSave._aiRaw;
+    const res = await postGAS({action:"save", data:[toSave]});
+    if(res.status==="éxito"||res.status==="ok"){
+      allData.push(toSave);
+      deck.unshift(toSave);
+      populateFilters();
+      document.getElementById("src-lbl").textContent="☁ Google Sheets · "+allData.length+" tarjetas";
+      resetAddPanel();
+      document.getElementById("add-input").value="";
+      render();
+      showToast("✦ Guardado: "+(toSave.espanol||""));
+    } else {
+      throw new Error("Respuesta del servidor: "+JSON.stringify(res));
+    }
+  } catch(e){
+    if(e.message&&e.message.includes("QUOTA_EXCEEDED")) showQuotaDialog(pendingWord);
+    else alert("Error al guardar: "+e.message);
+    if(btn){btn.textContent="✓ Confirmar y guardar";btn.disabled=false;}
+  }
+}
+
+// ── Toast ─────────────────────────────────────────────────────
+let _toastTimer;
+function showToast(msg){
+  const ex=document.querySelector(".toast-msg");if(ex)ex.remove();
+  clearTimeout(_toastTimer);
+  const t=document.createElement("div");
+  t.className="toast-msg";
+  t.style.cssText="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1a1a18;color:#fff;padding:10px 20px;border-radius:30px;font-size:13px;font-weight:500;z-index:999;pointer-events:none;";
+  t.textContent=msg;
+  document.body.appendChild(t);
+  _toastTimer=setTimeout(()=>t.remove(),2800);
+}
+
+// ── Guardar ───────────────────────────────────────────────────
+let _autoSaveTimer=null;
+function marcarCambio(){
+  unsaved++;
+  document.getElementById("unsaved-txt").textContent=unsaved+" cambio"+(unsaved!==1?"s":"")+" sin guardar";
+  document.getElementById("unsaved").classList.add("on");
+  // Auto-save after 2 seconds of inactivity
+  clearTimeout(_autoSaveTimer);
+  _autoSaveTimer = setTimeout(()=>{
+    if(unsaved>0) saveData();
+  }, 2000);
+}
+function saveData(){
+  const btn=document.getElementById("btn-sync");
+  if(btn){btn.textContent="⏳…";btn.disabled=true;}
+  if(isFileMode){
+    const csv=Papa.unparse(allData);
+    const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;a.download="idiomas_actualizado.csv";a.click();
+    URL.revokeObjectURL(url);
+    unsaved=0;document.getElementById("unsaved").classList.remove("on");
+    btn.textContent="⬇ CSV";btn.disabled=false;return;
+  }
+  fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({action:"save",data:allData})})
+  .then(r=>r.json())
+  .then(res=>{
+    if(res.status==="éxito"){unsaved=0;document.getElementById("unsaved").classList.remove("on");}
+    else throw new Error();
+  })
+  .catch(()=>showToast("⚠️ Error al guardar"))
+  .finally(()=>{
+    const b=document.getElementById("btn-sync");
+    if(b){b.textContent="☁ Guardar";b.disabled=false;}
+  });
+}
+
+// ── Edición ───────────────────────────────────────────────────
+function startEdit(k){editingKey=k;render();setTimeout(()=>{const e=document.getElementById("ei-"+k);if(e)e.focus();},40);}
+function saveEdit(k){
+  const el=document.getElementById("ei-"+k);if(!el)return;
+  const val=el.value.trim();
+  if(val){
+    deck[idx][k]=val;
+    const orig=allData.find(r=>r.espanol===deck[idx].espanol&&r.tema===deck[idx].tema);
+    if(orig){orig[k]=val;marcarCambio();}
+  }
+  editingKey=null;render();
+}
+
+// ── Render ────────────────────────────────────────────────────
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function escAttr(s){return esc(s).replace(/"/g,"&quot;");}
+function escNl(s){return esc(s).replace(/\r?\n/g,"<br>");} // conserva los enters visibles
+
+function extraInfo(card,langKey){
+  let h="";
+  const ok=v=>v&&String(v).trim()&&!["NA","nan","undefined",""].includes(String(v).trim());
+  const est=card["estructura_"+langKey];
+  const ej =card["ejemplo_"+langKey];
+  const nt =card["notas_"+langKey];
+  const conjKey="conjugacion_"+langKey;
+  const conjVal=card[conjKey];
+  const conjParts=parseConjugation(conjVal);
+
+  if(ok(est)) h+=`<span style="font-size:10px;background:var(--amber-bg);color:var(--amber);padding:2px 6px;border-radius:4px;display:inline-block;margin-top:4px;">📐 ${esc(est)}</span>`;
+  if(ok(ej))  h+=`<div class="ex-scroll">📝 ${escNl(ej)}</div>`;
+  if(ok(nt))  h+=`<div class="note-scroll" style="background:var(--blue-bg);color:var(--blue);">💡 ${escNl(String(nt))}</div>`;
+
+  if(conjParts.length){
+    const labels=CONJ_LABELS[langKey]||[];
+    h+=`<div class="conj-block"><div class="conj-title">⚙️ CONJUGACIONES</div>`;
+    conjParts.forEach((c,i)=>{
+      if(!c||c==="NA") return;
+      if(langKey==="Japonés"){
+        // Each part may be "食べます (Tabemasu)" — split kanji from pron
+        const pm = c.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+        if(pm){
+          h+=`<div class="conj-row"><span class="conj-label">${esc(labels[i]||"·")}:</span> <strong>${esc(pm[1].trim())}</strong> <span style="font-size:11px;color:var(--text3);font-style:italic;">(${esc(pm[2].trim())})</span></div>`;
+        } else {
+          h+=`<div class="conj-row"><span class="conj-label">${esc(labels[i]||"·")}:</span> ${esc(c)}</div>`;
+        }
+      } else {
+        h+=`<div class="conj-row"><span class="conj-label">${esc(labels[i]||"·")}:</span> ${esc(c)}</div>`;
+      }
+    });
+    h+=`</div>`;
+  }
+  return h;
+}
+
+function fieldBlock(card,id,isEditing){
+  const raw=card[id.key];
+  const ok=raw&&String(raw).trim()&&String(raw).trim()!=="NA";
+  const p=parseSynPron(raw||"");
+
+  if(isEditing){
+    return`<div class="field-block">
+      <div class="field-hdr"><span class="field-lbl">${id.flag} ${id.label}</span></div>
+      <div class="edit-row">
+        <input class="edit-input" id="ei-${id.key}" value="${esc(raw||"")}"
+          placeholder="Sinónimos separados por / y (pronunciación al final)"
+          onkeydown="if(event.key==='Enter')saveEdit('${id.key}')">
+        <button class="save-btn" onclick="saveEdit('${id.key}')">Guardar</button>
+      </div>
+    </div>`;
+  }
+  return`<div class="field-block">
+    <div class="field-hdr">
+      <span class="field-lbl">${id.flag} ${id.label}
+        ${ok?`<button class="tts-btn" onclick="speak('${escAttr(p.synonyms.join(', ')).replace(/'/g,"\\'")}','${id.key}')" title="Escuchar pronunciación">🔊</button>`:""}
+      </span>
+      <span style="display:flex;align-items:center;gap:4px;">
+        ${ok?`<button class="lang-score-btn lang-no" id="lno-${cssSafe(id.key)}" onclick="doScoreLang('${id.key}',false)" title="No me sabía este idioma">✗</button>
+        <button class="lang-score-btn lang-ok" id="lok-${cssSafe(id.key)}" onclick="doScoreLang('${id.key}',true)" title="Me sabía este idioma">✓</button>`:""}
+        <button class="edit-btn" onclick="startEdit('${id.key}')">${ok?"✏":"➕ Agregar"}</button>
+      </span>
+    </div>
+    ${ok?`<div style="text-align:right;font-size:10px;min-height:8px;" id="lprog-${cssSafe(id.key)}">${langProgHtml(getProgLang(card,id.key))}</div>`:""}
+    ${ok
+      ?`<div class="field-synonyms">${esc(p.synonyms.join(" / "))}</div>
+        ${p.pron?`<div class="field-pron">(${esc(p.pron)})</div>`:""}
+        ${extraInfo(card,id.key)}`
+      :`<div class="field-miss">— falta —</div>`}
+    ${(()=>{
+      const fc=fieldChats[id.key]||{conv:[],open:false};
+      const msgs=fc.conv.filter(m=>m.role!=="user"||!m.content.includes("Tienes esta entrada"));
+      return `<button class="field-chat-btn" onclick="toggleFieldChat('${id.key}')">
+        ${fc.open?"▲ Cerrar":"💬 Ajustar con IA"}</button>
+      <div class="field-chat ${fc.open?'on':''}">
+        <div class="field-chat-history" id="fch-${id.key}">
+          ${msgs.map(m=>`<div class="field-chat-msg ${m.role==="assistant"?"ai":"user"}">${esc(m.content.substring(0,150))}</div>`).join("")}
+        </div>
+        <div class="field-chat-row">
+          <input class="field-chat-input" id="fci-${id.key}" type="text"
+            placeholder="ej: añade más ejemplos, añade pronunciación…"
+            onkeydown="if(event.key==='Enter')sendFieldChat('${id.key}')">
+          <button class="field-chat-send" id="fcs-${id.key}" onclick="sendFieldChat('${id.key}')">→</button>
+        </div>
+      </div>`;
+    })()}
+  </div>`;
+}
+
+function render(state){
+  const area=document.getElementById("card-area");
+  if(state==="finished"){
+    const pct=Math.round(score.ok/deck.length*100);
+    area.innerHTML=`<div class="fin">
+      <div style="font-size:40px;margin-bottom:12px;">${pct>=80?"🎉":pct>=50?"💪":"📚"}</div>
+      <div style="font-size:19px;font-weight:600;margin-bottom:6px;">${pct>=80?"¡Muy bien!":pct>=50?"¡Buen avance!":"¡Sigue practicando!"}</div>
+      <div style="font-size:13px;color:var(--text2);margin-bottom:4px;">${score.ok} correctas de ${deck.length}</div>
+      <div style="font-size:28px;font-weight:700;margin:12px 0 20px;">${pct}%</div>
+      <button class="btn-lg" onclick="buildDeck()">⇌ Volver a barajar</button>
+    </div>`;return;
+  }
+  if(!deck.length){area.innerHTML='<div style="text-align:center;padding:40px 0;color:var(--text2);">No hay tarjetas con este filtro.</div>';return;}
+
+  const card=deck[idx];
+  const fi=IDIOMAS.find(i=>i.key===idiomaFrente);
+  const prog=getProg(card);
+  const isGramCard=(card.tipo||"").toLowerCase()==="gramática"||(card.tema||"").toLowerCase()==="gramática";
+  
+  // Para gramática: si el campo del idioma está vacío, usar el español como frente
+  let frontKey = idiomaFrente;
+  let frontRaw = card[idiomaFrente]||"";
+  if(isGramCard && (!frontRaw||frontRaw.trim()===""||frontRaw.trim()==="NA")){
+    // Usar español como fallback en el frente
+    frontKey = "espanol";
+    frontRaw = card["espanol"]||"";
+  }
+  // Parsear frente: sinónimos arriba, pronunciación abajo
+  const frontParsed=parseSynPron(frontRaw);
+  const progDots=
+    [...Array(Math.min(prog.ok,10))].map(()=>`<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin:0 1px;"></span>`).join("")+
+    [...Array(Math.min(prog.no,10))].map(()=>`<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin:0 1px;"></span>`).join("");
+
+  if(!flipped){
+    // Si no hay nada que mostrar al frente, ir directo al reverso
+    const hasContent = frontParsed.synonyms.length > 0;
+    if(!hasContent && isGramCard){
+      // Tarjeta de gramática sin campo al frente — voltear directo
+      flipped=true; render(); return;
+    }
+    const frontLang = IDIOMAS.find(i=>i.key===frontKey)||fi;
+    area.innerHTML=`
+      <div class="card" onclick="flipCard()">
+        <div class="c-lang" style="display:flex;align-items:center;justify-content:space-between;">
+          <span>${frontLang.flag} ${frontLang.label}${isGramCard?' <span style="font-size:10px;background:var(--amber-bg);color:var(--amber);padding:1px 6px;border-radius:10px;margin-left:4px;">GRAMÁTICA</span>':""}</span>
+          <span style="display:flex;align-items:center;gap:6px;">
+            ${card.id?`<span style="font-size:10px;color:var(--text3);">#${esc(String(card.id))}</span>`:""}
+            <button onclick="event.stopPropagation();toggleRepasar('${esc(card.espanol||"").replace(/'/g,"\\'")}','${esc(card.tema||"").replace(/'/g,"\\'")}');"
+              style="background:none;border:none;cursor:pointer;font-size:18px;padding:0;line-height:1;"
+              title="${String(card.repasar||"").toLowerCase()==="true"?"Quitar de repasar":"Marcar para repasar"}">
+              ${String(card.repasar||"").toLowerCase()==="true"?"🎯":"⭕"}
+            </button>
+          </span>
+        </div>
+        <div class="c-synonyms" style="${isGramCard?"font-size:18px;":""}">
+          ${esc(frontParsed.synonyms.join(" / "))}
+          <button class="tts-btn" style="font-size:17px;" onclick="event.stopPropagation();speak('${escAttr(frontParsed.synonyms.join(', ')).replace(/'/g,"\\'")}','${frontKey}')" title="Escuchar pronunciación">🔊</button>
+        </div>
+        ${frontParsed.pron?`<div class="c-pron">(${esc(frontParsed.pron)})</div>`:""}
+        ${card.categoria?`<span class="c-tag">${esc(card.categoria)}</span>`:""}
+        ${card.dificultad&&card.dificultad!=="NA"?`<span class="c-tag">${esc(card.dificultad)}</span>`:""}
+        ${prog.ok+prog.no>0?`<div class="c-prog">${progDots}${prog.streak>=3?" ⭐ Memorizada":""}</div>`:""}
+        <div class="c-hint">toca para revelar →</div>
+      </div>
+      <button class="btn-lg" style="margin-bottom:10px;" onclick="flipCard()">Revelar respuesta</button>
+      <div class="nav-row">
+        <button class="nav-btn" onclick="goCard(-1)" ${idx===0?"disabled":""}>‹</button>
+        <span style="font-size:12px;color:var(--text3);">${idx+1} / ${deck.length}</span>
+        <button class="nav-btn" onclick="goCard(1)" ${idx>=deck.length-1?"disabled":""}>›</button>
+      </div>`;
+  } else {
+    // Idiomas a mostrar al reverso, según selección del usuario
+    const reversoLangs = IDIOMAS.filter(id=>idiomasReverso.includes(id.key));
+    // For grammar cards: build special back that shows notas + ejemplos prominently
+    let blocksHtml;
+    if(isGramCard){
+      blocksHtml = reversoLangs.map(id=>{
+        const p=parseSynPron(card[id.key]);
+        const nota=card["notas_"+id.key];
+        const ej=card["ejemplo_"+id.key];
+        const estr=card["estructura_"+id.key];
+        const ok=v=>v&&String(v).trim()&&!["NA","nan",""].includes(String(v).trim());
+        const isEdit=editingKey===id.key;
+        if(isEdit) return fieldBlock(card,id,true);
+        let h=`<div class="field-block">
+          <div class="field-hdr">
+            <span class="field-lbl">${id.flag} ${id.label}
+              ${p.synonyms.length?`<button class="tts-btn" onclick="speak('${escAttr(p.synonyms.join(', ')).replace(/'/g,"\\'")}','${id.key}')" title="Escuchar pronunciación">🔊</button>`:""}
+            </span>
+            <span style="display:flex;align-items:center;gap:4px;">
+              ${p.synonyms.length?`<button class="lang-score-btn lang-no" id="lno-${cssSafe(id.key)}" onclick="doScoreLang('${id.key}',false)" title="No me sabía este idioma">✗</button>
+              <button class="lang-score-btn lang-ok" id="lok-${cssSafe(id.key)}" onclick="doScoreLang('${id.key}',true)" title="Me sabía este idioma">✓</button>`:""}
+              <button class="edit-btn" onclick="startEdit('${id.key}')">${p.synonyms.length?"✏":"➕ Agregar"}</button>
+            </span>
+          </div>
+          ${p.synonyms.length?`<div style="text-align:right;font-size:10px;min-height:8px;" id="lprog-${cssSafe(id.key)}">${langProgHtml(getProgLang(card,id.key))}</div>`:""}`;
+        if(p.synonyms.length){
+          h+=`<div class="field-synonyms">${esc(p.synonyms.join(" / "))}</div>`;
+          if(p.pron) h+=`<div class="field-pron">(${esc(p.pron)})</div>`;
+        }
+        if(ok(estr)) h+=`<div style="font-size:11px;background:var(--amber-bg);color:var(--amber);padding:3px 7px;border-radius:4px;display:inline-block;margin-top:4px;">📐 ${esc(estr)}</div>`;
+        if(ok(nota)) h+=`<div class="note-scroll">${escNl(String(nota))}</div>`;
+        if(ok(ej))   h+=`<div class="ex-scroll">📝 ${escNl(String(ej))}</div>`;
+        if(!p.synonyms.length&&!ok(nota)&&!ok(estr)) h+=`<div class="field-miss">— falta —</div>`;
+        // Per-field AI chat
+        const fc = fieldChats[id.key]||{conv:[],open:false};
+        h+=`<button class="field-chat-btn" onclick="toggleFieldChat('${id.key}')">
+          ${fc.open?"▲ Cerrar chat IA":"💬 Ajustar con IA"}</button>`;
+        h+=`<div class="field-chat ${fc.open?'on':''}">
+          <div class="field-chat-history" id="fch-${id.key}">`;
+        fc.conv.filter(m=>m.role!=="user"||!m.content.includes("Tienes esta entrada")).forEach(m=>{
+          h+=`<div class="field-chat-msg ${m.role==="assistant"?"ai":"user"}">${esc(m.content.substring(0,200))}</div>`;
+        });
+        h+=`</div><div class="field-chat-row">
+          <input class="field-chat-input" id="fci-${id.key}" type="text"
+            placeholder="ej: añade más ejemplos, corrígelo…"
+            onkeydown="if(event.key==='Enter')sendFieldChat('${id.key}')">
+          <button class="field-chat-send" id="fcs-${id.key}" onclick="sendFieldChat('${id.key}')">→</button>
+        </div></div>`;
+        h+=`</div>`;
+        return h;
+      }).join("");
+    } else {
+      blocksHtml=reversoLangs.map(id=>fieldBlock(card,id,editingKey===id.key)).join("");
+    }
+    const missingCount=IDIOMAS.filter(id=>id.key!=="espanol").filter(id=>!card[id.key]||String(card[id.key]).trim()===""||String(card[id.key]).trim()==="NA").length;
+    const reversoLabel = reversoLangs.length===IDIOMAS.length ? "todos los idiomas" : `${reversoLangs.length} idioma${reversoLangs.length>1?"s":""} seleccionado${reversoLangs.length>1?"s":""}`;
+    const safeId=card.espanol.replace(/[^a-zA-Z0-9]/g,"-");
+    area.innerHTML=`
+      <div class="card back">
+        <div style="text-align:center;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;opacity:.7;">
+            <div class="c-lang">${fi.flag} ${reversoLabel}${card.id?` <span style="font-size:10px;color:var(--text3);">#${esc(String(card.id))}</span>`:""}</div>
+            <button onclick="toggleRepasar('${esc(card.espanol||"").replace(/'/g,"\\'")}','${esc(card.tema||"").replace(/'/g,"\\'")}');"
+              style="background:none;border:none;cursor:pointer;font-size:16px;padding:0;"
+              title="Marcar/quitar repasar">
+              ${String(card.repasar||"").toLowerCase()==="true"?"🎯":"⭕"}
+            </button>
+          </div>
+          ${card.categoria?`<span class="c-tag">${esc(card.categoria)}</span>`:""}
+          ${card.tipo?`<span class="c-tag" style="background:var(--amber-bg);color:var(--amber);">${esc(card.tipo)}</span>`:""}
+          ${card.leccion&&card.leccion.trim()?`<span class="c-tag" style="background:var(--purple-bg);color:var(--purple);">📚 ${esc(card.leccion)}</span>`:""}
+          <button onclick="openEditAll(deck[${idx}])" style="margin-top:6px;display:block;width:100%;padding:6px;border-radius:var(--rs);border:1px solid var(--bd2);background:var(--bg2);color:var(--text2);cursor:pointer;font-size:12px;">✏️ Editar todos los campos</button>
+        </div>
+        <div class="divider"></div>
+        ${blocksHtml}
+      <button class="btn-complete" id="complete-btn-${safeId}"
+        onclick="reviewCard('${esc(card.espanol).replace(/'/g,"\\'")}','${esc(card.tema||"").replace(/'/g,"\\'")}')">
+        ✨ Ajustar y completar con IA${missingCount>0?` (${missingCount} idioma${missingCount>1?"s":""} faltante${missingCount>1?"s":""})`:""}
+      </button>
+      </div>
+      <div class="row mb12">
+        <button class="btn-no" onclick="doScore(false)">✗<br><small>No lo sabía</small></button>
+        <button class="btn-ok" onclick="doScore(true)">✓<br><small>Lo sabía</small></button>
+      </div>
+      <div class="nav-row">
+        <button class="nav-btn" onclick="goCard(-1)" ${idx===0?"disabled":""}>‹</button>
+        <span style="font-size:12px;color:var(--text3);">${idx+1} / ${deck.length}</span>
+        <button class="nav-btn" onclick="goCard(1)" ${idx>=deck.length-1?"disabled":""}>›</button>
+      </div>`;
+  }
+}
+function flipCard(){flipped=true;editingKey=null;render();}
+
+function toggleRepasar(espanol, tema){
+  const card=allData.find(r=>r.espanol===espanol&&r.tema===tema)||deck[idx];
+  if(!card) return;
+  const prev = card.repasar;
+  const isOn = String(card.repasar||"").trim().toLowerCase()==="true";
+  card.repasar = isOn ? "" : "true";
+  // Update deck too
+  const di=deck.findIndex(r=>r.espanol===card.espanol&&r.tema===card.tema);
+  if(di>=0) deck[di].repasar=card.repasar;
+
+  // ⚡ Actualizar la UI INMEDIATAMENTE (antes tardaba porque esperaba a Google)
+  render();
+  updateMasteryBtnLabel();
+  if(document.getElementById("table-panel")?.classList.contains("on")) renderTable();
+  showToast(card.repasar==="true"?"🎯 Marcada para repasar":"Quitada del modo repasar");
+
+  // Guardar en Google en segundo plano; si falla, revertir
+  const toSave=Object.assign({},card); delete toSave._aiRaw;
+  postGAS({action:"save",data:[toSave]})
+    .then(()=>{ /* ya quedó guardado directo, no hace falta re-guardar todo */ })
+    .catch(e=>{
+      card.repasar=prev;
+      if(di>=0) deck[di].repasar=prev;
+      render(); updateMasteryBtnLabel();
+      if(document.getElementById("table-panel")?.classList.contains("on")) renderTable();
+      showToast("⚠️ No se guardó el cambio de repasar: "+e.message);
+    });
+}
+
+function setMode(mode){
+  deckMode=mode;
+  document.querySelectorAll(".mode-pill").forEach(b=>b.classList.remove("on"));
+  document.getElementById("mode-"+mode)?.classList.add("on");
+  buildDeck();
+}
+
+function toggleMastery(){
+  masteryMode=!masteryMode;
+  const btn=document.getElementById("mode-mastery");
+  if(btn){
+    btn.classList.toggle("on",masteryMode);
+    updateMasteryBtnLabel();
+  }
+  buildDeck();
+  if(document.getElementById("table-panel")?.classList.contains("on")) renderTable();
+}
+function updateMasteryBtnLabel(){
+  const btn=document.getElementById("mode-mastery");
+  if(!btn) return;
+  // Count: flagged for repasar AND not yet mastered
+  const flagged=allData.filter(r=>String(r.repasar||"").trim().toLowerCase()==="true");
+  const pending=flagged.filter(r=>!isMastered(r)).length;
+  btn.innerHTML = "🎯"+(flagged.length>0?`<span style="font-size:9px;vertical-align:super;margin-left:1px;">${flagged.length}</span>`:"");
+  btn.title = masteryMode
+    ? `Mostrando solo repasar — ${pending} pendientes de ${flagged.length} marcadas`
+    : `Filtrar por marcadas 🎯 para repasar (${flagged.length} marcadas, ${pending} pendientes) — también aplica a la tabla`;
+}
+
+function goCard(dir){
+  const newIdx = idx + dir;
+  if(newIdx<0||newIdx>=deck.length) return;
+  idx=newIdx; flipped=false; editingKey=null; fieldChats={};
+  render();
+}
+
+
+// ── Per-field AI chat ────────────────────────────────────────
+function toggleFieldChat(langKey){
+  if(!fieldChats[langKey]) fieldChats[langKey]={conv:[],open:false};
+  fieldChats[langKey].open = !fieldChats[langKey].open;
+  render();
+}
+
+async function sendFieldChat(langKey){
+  const input = document.getElementById("fci-"+langKey);
+  if(!input) return;
+  const msg = input.value.trim();
+  if(!msg) return;
+  input.value="";
+  const card = deck[idx];
+  if(!fieldChats[langKey]) fieldChats[langKey]={conv:[],open:true};
+  const chat = fieldChats[langKey];
+  chat.conv.push({role:"user", content:msg});
+  
+  // Append user msg visually
+  const hist = document.getElementById("fch-"+langKey);
+  if(hist){
+    const d=document.createElement("div");
+    d.className="field-chat-msg user"; d.textContent=msg;
+    hist.appendChild(d); hist.scrollTop=hist.scrollHeight;
+  }
+  const sendBtn = document.getElementById("fcs-"+langKey);
+  if(sendBtn){sendBtn.disabled=true; sendBtn.textContent="⏳";}
+
+  try {
+    // Build context for this specific field
+    const langLabel = langKey==="Japonés"?"japonés":langKey==="Inglés"?"inglés":"francés";
+    const currentVal = card[langKey]||"";
+    const context = `Tienes esta entrada de vocabulario:
+espanol: "${card.espanol||""}"
+${langKey} actual: "${currentVal}"
+tipo: "${card.tipo||""}", tema: "${card.tema||""}"
+
+El usuario quiere ajustar el campo ${langKey}. Instrucción: "${msg}"
+
+Devuelve JSON con SOLO los campos a modificar para ${langKey}:
+{"${langKey}": "nuevo valor", "notas_${langKey}": "...", "ejemplo_${langKey}": "...", "conjugacion_${langKey}": "..."}
+Solo incluye los campos que cambien. SOLO JSON.`;
+
+    chat.conv.push({role:"user", content: context});
+    const isGram = (card.tipo||"").toLowerCase()==="gramática";
+    const res = await postGAS({
+      action:"feedback",
+      word: card.espanol||card[langKey]||"",
+      conversacion: chat.conv,
+      tipoHint: isGram?"gramatica":(card.tipo==="verbo"?"verbo":"auto")
+    });
+    if(res.status==="quota"){ showQuotaDialog(card.espanol||""); return; }
+    if(res.status!=="éxito") throw new Error(res.message||"Error");
+
+    const newData = res.row;
+    // Apply only the fields for this language
+    const keysToApply = [langKey, "notas_"+langKey, "ejemplo_"+langKey, 
+                         "estructura_"+langKey, "conjugacion_"+langKey];
+    let changed = false;
+    keysToApply.forEach(k=>{
+      if(newData[k]!==undefined && newData[k]!==""){
+        card[k]=newData[k]; changed=true;
+      }
+    });
+    if(changed){
+      chat.conv.push({role:"assistant", content: res.aiRaw||JSON.stringify(newData)});
+      const orig=allData.find(r=>r.espanol===card.espanol&&r.tema===card.tema);
+      if(orig) keysToApply.forEach(k=>{if(card[k]) orig[k]=card[k];});
+      const toSave=Object.assign({},card); delete toSave._aiRaw;
+      postGAS({action:"save",data:[toSave]});
+      marcarCambio();
+      showToast("✦ Actualizado");
+    }
+    if(hist){
+      const d=document.createElement("div");
+      d.className="field-chat-msg ai";
+      d.textContent=changed?"Listo, actualicé el campo. ¿Algo más?":"No encontré cambios claros, ¿puedes ser más específica?";
+      hist.appendChild(d); hist.scrollTop=hist.scrollHeight;
+    }
+    render(); // re-render card with new data
+  } catch(e){
+    if(e.message&&e.message.includes("QUOTA_EXCEEDED")) showQuotaDialog(card.espanol||"");
+    else {
+      const hist=document.getElementById("fch-"+langKey);
+      if(hist){const d=document.createElement("div");d.className="field-chat-msg ai";d.textContent="Error: "+e.message;hist.appendChild(d);}
+    }
+  }
+  if(sendBtn){sendBtn.disabled=false; sendBtn.textContent="→";}
+}
+
+// Reset field chats when moving to next card
+const _origDoScore = window.doScore;
+
+// ── Review/Complete card ─────────────────────────────────────
+function reviewCard(espanol, tema){
+  reviewCardRef = allData.find(r=>r.espanol===espanol&&r.tema===tema);
+  if(!reviewCardRef) return;
+  reviewData = null;
+  reviewConversation = [];
+  const missing = ["Japonés","Inglés","Francés"].filter(l=>!reviewCardRef[l]||String(reviewCardRef[l]).trim()===""||String(reviewCardRef[l]).trim()==="NA");
+  document.getElementById("review-title").textContent = "Ajustar y completar";
+  document.getElementById("review-subtitle").textContent = (reviewCardRef.espanol||reviewCardRef.Inglés||"")+(missing.length?` · faltan: ${missing.join(", ")}`:" · revisando todo");
+  document.getElementById("review-preview").style.display="none";
+  document.getElementById("review-preview").innerHTML="";
+  document.getElementById("review-chat").style.display="none";
+  document.getElementById("review-chat-history").innerHTML="";
+  document.getElementById("review-btns").innerHTML=`
+    <button class="btn-lg" id="review-gen-btn" onclick="generateReview()" style="flex:2;">✨ Revisar con IA</button>
+    <button class="btn" onclick="hideReview()" style="flex:1;">Cancelar</button>`;
+  document.getElementById("review-overlay").style.display="flex";
+}
+
+function hideReview(){
+  document.getElementById("review-overlay").style.display="none";
+}
+
+async function generateReview(){
+  if(!reviewCardRef) return;
+  const btn=document.getElementById("review-gen-btn");
+  if(btn){btn.disabled=true; btn.textContent="⏳ Pensando…";}
+  const missing=["Japonés","Inglés","Francés"].filter(l=>!reviewCardRef[l]||String(reviewCardRef[l]).trim()===""||String(reviewCardRef[l]).trim()==="NA");
+  const isGram=(reviewCardRef.tipo||"").toLowerCase()==="gramática";
+  // Build full card snapshot — include ALL languages
+  const allLangs = ["Japonés","Inglés","Francés","Coreano","Italiano","Chino","Árabe","Alemán"];
+  const cardSnapshot = {
+    espanol: reviewCardRef.espanol||"",
+    tipo:    reviewCardRef.tipo||"",
+    tema:    reviewCardRef.tema||"",
+    categoria: reviewCardRef.categoria||"",
+  };
+  allLangs.forEach(l => {
+    cardSnapshot[l]                  = reviewCardRef[l]||"(vacío — COMPLETAR)";
+    cardSnapshot["notas_"+l]         = reviewCardRef["notas_"+l]||"";
+    cardSnapshot["ejemplo_"+l]       = reviewCardRef["ejemplo_"+l]||"";
+    cardSnapshot["conjugacion_"+l]   = reviewCardRef["conjugacion_"+l]||"";
+  });
+
+  const context = reviewConversation.length>0 ? reviewConversation :
+    [{role:"user", content:
+      "Revisa y mejora COMPLETAMENTE esta entrada en TODOS los idiomas disponibles.\n\n" +
+      "DATOS ACTUALES:\n" + JSON.stringify(cardSnapshot) + "\n\n" +
+      "INSTRUCCIONES:\n" +
+      "1. Completa TODOS los idiomas vacíos: " + allLangs.join(", ") + ".\n" +
+      "2. Mejora pronunciaciones, ejemplos y notas donde ya hay contenido.\n" +
+      "3. Notas siempre en español. Ejemplos con transliteración para escrituras no latinas.\n" +
+      "4. Devuelve la entrada COMPLETA en JSON con todos los campos."
+    }];
+
+  try {
+    const res=await postGAS({action:"feedback", word:reviewCardRef.espanol||reviewCardRef.Inglés||"", 
+      conversacion:context, tipoHint:isGram?"gramatica":(reviewCardRef.tipo==="verbo"?"verbo":"auto")});
+    if(res.status==="quota"){hideReview();showQuotaDialog(reviewCardRef.espanol||"");return;}
+    if(res.status!=="éxito") throw new Error(res.message||"Error");
+    reviewData=res.row;
+    reviewConversation=[...context, {role:"assistant",content:res.aiRaw||JSON.stringify(res.row)}];
+    showReviewPreview(res.row);
+    document.getElementById("review-chat").style.display="block";
+    appendReviewMsg("ai","Revisé y mejoré la entrada. ¿Quieres ajustar algo antes de guardar?");
+    document.getElementById("review-btns").innerHTML=`
+      <button class="btn-lg" style="flex:2;background:var(--green-bg);color:var(--green);" onclick="confirmReview()">✓ Confirmar y guardar</button>
+      <button class="btn" onclick="hideReview()" style="flex:1;">✗ Cancelar</button>`;
+  } catch(e){
+    if(e.message&&e.message.includes("QUOTA_EXCEEDED")){hideReview();showQuotaDialog(reviewCardRef.espanol||"");}
+    else alert("Error: "+e.message);
+  }
+  if(btn){btn.disabled=false; btn.textContent="✨ Revisar con IA";}
+}
+
+async function sendReviewChat(){
+  const input=document.getElementById("review-chat-input");
+  const msg=input.value.trim(); if(!msg) return;
+  input.value="";
+  appendReviewMsg("user",msg);
+  reviewConversation.push({role:"user",content:msg});
+  const btn=document.querySelector("#review-btns .btn-lg");
+  if(btn){btn.disabled=true;}
+  try {
+    const isGram=(reviewCardRef.tipo||"").toLowerCase()==="gramática";
+    const res=await postGAS({action:"feedback",word:reviewCardRef.espanol||reviewCardRef.Inglés||"",
+      conversacion:reviewConversation, tipoHint:isGram?"gramatica":(reviewCardRef.tipo==="verbo"?"verbo":"auto")});
+    if(res.status==="quota"){hideReview();showQuotaDialog(reviewCardRef.espanol||"");return;}
+    if(res.status!=="éxito") throw new Error(res.message);
+    reviewData=res.row;
+    reviewConversation.push({role:"assistant",content:res.aiRaw||JSON.stringify(res.row)});
+    showReviewPreview(res.row);
+    appendReviewMsg("ai","Actualicé la vista previa. ¿Algo más?");
+  } catch(e){
+    if(e.message&&e.message.includes("QUOTA_EXCEEDED")){hideReview();showQuotaDialog(reviewCardRef.espanol||"");}
+    else appendReviewMsg("ai","Error: "+e.message);
+  }
+  if(btn){btn.disabled=false;}
+}
+
+function appendReviewMsg(role,text){
+  const box=document.getElementById("review-chat-history");
+  if(!box) return;
+  const d=document.createElement("div");
+  d.className="chat-msg "+role; d.textContent=text;
+  box.appendChild(d); box.scrollTop=box.scrollHeight;
+}
+
+function showReviewPreview(row){
+  const wrap=document.getElementById("review-preview");
+  wrap.style.display="block";
+  const isGram=(row.tipo||"").toLowerCase()==="gramática";
+  let html=`<div style="font-size:11px;font-weight:600;color:var(--text3);margin-bottom:8px;">Vista previa — ¿es correcto?</div>`;
+  IDIOMAS.forEach(id=>{
+    const p=parseSynPron(row[id.key]);
+    const nota=row["notas_"+id.key];
+    const ej=row["ejemplo_"+id.key];
+    const ok=v=>v&&String(v).trim()&&!["NA","nan",""].includes(String(v).trim());
+    if(!p.synonyms.length&&!ok(nota)) return;
+    html+=`<div style="background:var(--bg);border:1px solid var(--bd);border-radius:var(--rs);padding:8px 10px;margin-bottom:6px;">
+      <div style="font-size:10px;color:var(--text3);font-weight:600;margin-bottom:3px;">${id.flag} ${id.label.toUpperCase()}</div>`;
+    if(p.synonyms.length){
+      html+=`<div style="font-size:15px;font-weight:600;">${esc(p.synonyms.join(" / "))}</div>`;
+      if(p.pron) html+=`<div style="font-size:11px;color:var(--text2);font-style:italic;">(${esc(p.pron)})</div>`;
+    }
+    if(ok(nota)) html+=`<div class="note-scroll" style="margin-top:4px;">${esc(String(nota).substring(0,200))}</div>`;
+    if(ok(ej))   html+=`<div class="ex-scroll">📝 ${esc(String(ej).substring(0,120))}</div>`;
+    html+=`</div>`;
+  });
+  html+=`<div style="font-size:11px;color:var(--text3);">📂 ${esc(row.tema||"")} · ${esc(row.categoria||"")} · ${esc(row.dificultad||"")}</div>`;
+  wrap.innerHTML=html;
+}
+
+async function confirmReview(){
+  if(!reviewData||!reviewCardRef) return;
+  const btn=document.querySelector("#review-btns .btn-lg");
+  if(btn){btn.disabled=true;btn.textContent="⏳ Guardando…";}
+  try {
+    // Merge all fields from reviewData into the card
+    Object.keys(reviewData).forEach(k=>{
+      if(k!=="_aiRaw"&&reviewData[k]!==undefined) reviewCardRef[k]=reviewData[k];
+    });
+    const orig=allData.find(r=>r.espanol===reviewCardRef.espanol&&r.tema===reviewCardRef.tema);
+    if(orig) Object.keys(reviewData).forEach(k=>{if(k!=="_aiRaw") orig[k]=reviewData[k];});
+    const toSave=Object.assign({},reviewCardRef); delete toSave._aiRaw;
+    const res=await postGAS({action:"save",data:[toSave]});
+    if(res.status==="éxito"||res.status==="ok"){
+      marcarCambio();
+      hideReview();
+      showToast("✦ Guardado: "+(reviewCardRef.espanol||""));
+      render();
+    } else throw new Error(res.message||"Error");
+  } catch(e){
+    alert("Error al guardar: "+e.message);
+    if(btn){btn.disabled=false;btn.textContent="✓ Confirmar y guardar";}
+  }
+}
+
+// ── Edit All Fields ──────────────────────────────────────────
+// Taxonomía de clasificación (ver tooltips): tema=área grande, subtema=subdivisión,
+// categoria=naturaleza gramatical, leccion=lote/clase, tipo=mecánica de la tarjeta.
+const FIELD_DEFS = [
+  {key:"espanol",      label:"🇪🇸 Español",          type:"input", group:"base"},
+  {key:"repasar",      label:"🎯 Repasar",            type:"repasar", group:"meta",
+   tip:"Bandera manual: márcala cuando quieras que esta tarjeta entre al modo Repasar 🎯"},
+  {key:"tema",         label:"Tema",                  type:"select", group:"meta",
+   opts:["Vocabulario","Gramática","Frases de Supervivencia","Conectores","Conversación","Académico","Médico"],
+   tip:"El área GRANDE. Vocabulario=palabras/frases sueltas · Gramática=reglas, tiempos, phrasal verbs, 'for vs to'…"},
+  {key:"subtema",      label:"Subtema",               type:"datalist", group:"meta",
+   tip:"Subdivisión del tema. Ej: 'Phrasal verbs', 'Tiempos verbales', 'Comida', 'Conectores de contraste'"},
+  {key:"categoria",    label:"Categoría",             type:"datalist", group:"meta",
+   tip:"Naturaleza de la entrada: Verbos, Sustantivos, Adjetivos, Phrasal verb, Expresiones, Partículas…"},
+  {key:"leccion",      label:"Lección",               type:"datalist", group:"meta",
+   tip:"El lote/clase donde la aprendiste. Ej: 'AA 24may26', 'Clase 3'. Sirve para repasar por sesión de estudio"},
+  {key:"tipo",         label:"Tipo",                  type:"select", group:"meta",
+   opts:["palabra","frase","gramática","conector","verbo","conversación"],
+   tip:"Mecánica de la tarjeta: 'verbo' activa conjugaciones · 'gramática' activa el diseño especial de reglas (úsalo para phrasal verbs con explicación, 'for vs to', tiempos…)"},
+  {key:"dificultad",   label:"Dificultad",            type:"select", group:"meta",
+   opts:["Básico","Elemental","Intermedio","Intermedio-Alto","Avanzado"],
+   tip:"Nivel aproximado: Básico=A1-A2, Elemental=B1, Intermedio=B2, Intermedio-Alto=C1, Avanzado=C2"},
+  {key:"registro",     label:"Registro",              type:"select", group:"meta",
+   opts:["","Formal","Estándar","Casual","Informal","Académico","Coloquial/Slang"],
+   tip:"Formalidad: Académico para tesis/papers, Formal para trámites, Casual/Coloquial para amigos"},
+  // Language fields
+  ...["Japonés","Inglés","Francés","Coreano","Italiano","Chino","Árabe","Alemán"].flatMap(l=>[
+    {key:l,                label:`Traducción`,        type:"input",  group:l},
+    {key:"notas_"+l,       label:"Notas (en español)",type:"textarea",group:l},
+    {key:"ejemplo_"+l,     label:"Ejemplo de uso",    type:"textarea",group:l},
+    {key:"estructura_"+l,  label:"Estructura/Fórmula",type:"input",  group:l},
+    {key:"conjugacion_"+l, label:"Conjugación",       type:"input",  group:l},
+  ])
+];
+const LANG_FLAGS={"Japonés":"🇯🇵","Inglés":"🇬🇧","Francés":"🇫🇷","Coreano":"🇰🇷","Italiano":"🇮🇹","Chino":"🇨🇳","Árabe":"🇸🇦","Alemán":"🇩🇪"};
+
+function openEditAll(cardJson){
+  editAllCard = typeof cardJson==="string" ? JSON.parse(cardJson) : cardJson;
+  const body = document.getElementById("edit-all-body");
+  let html = "";
+  // Meta fields
+  html += `<div class="edit-group"><div class="edit-group-title">📋 Información básica</div>`;
+  FIELD_DEFS.filter(f=>f.group==="base"||f.group==="meta").forEach(f=>{
+    html += `<div class="edit-field"><label>${f.label}</label>`;
+    const rawVal = editAllCard[f.key]||"";
+    const val = escAttr(rawVal);
+    if(f.type==="repasar"){
+      const isOn=String(rawVal).trim().toLowerCase()==="true";
+      html += `<select id="ea-${f.key}">
+        <option value="" ${!isOn?"selected":""}>No</option>
+        <option value="true" ${isOn?"selected":""}>Sí 🎯</option>
+      </select>`;
+    } else if(f.type==="select"){
+      // Si el valor actual no está en la lista, lo agregamos para no perderlo al guardar
+      const opts=[...f.opts];
+      if(rawVal && !opts.includes(rawVal)) opts.unshift(rawVal);
+      html += `<select id="ea-${f.key}">${opts.map(o=>`<option value="${escAttr(o)}" ${rawVal===o?"selected":""}>${o||"(vacío)"}</option>`).join("")}</select>`;
+    } else if(f.type==="datalist"){
+      // Input con sugerencias de los valores que YA existen en tu base
+      const existing=[...new Set(allData.map(r=>String(r[f.key]||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+      html += `<input type="text" id="ea-${f.key}" value="${val}" list="dl-${f.key}" placeholder="Escribe o elige…">
+        <datalist id="dl-${f.key}">${existing.map(v=>`<option value="${escAttr(v)}">`).join("")}</datalist>`;
+    } else {
+      html += `<input type="text" id="ea-${f.key}" value="${val}">`;
+    }
+    if(f.tip) html += `<div class="field-tooltip">💡 ${f.tip}</div>`;
+    html += `</div>`;
+  });
+  html += `</div>`;
+  // Language groups
+  ["Japonés","Inglés","Francés","Coreano","Italiano","Chino","Árabe","Alemán"].forEach(l=>{
+    const flag = LANG_FLAGS[l]||"";
+    html += `<details class="edit-group" style="cursor:pointer;" ${editAllCard[l]?"open":""}>
+      <summary style="font-size:12px;font-weight:600;color:var(--text2);list-style:none;display:flex;align-items:center;gap:6px;">
+        ${flag} ${l} ${editAllCard[l]?`<span style="font-size:11px;color:var(--text3);">${esc(parseSynPron(editAllCard[l]).synonyms[0]||"")}</span>`:"<span style='color:var(--text3);font-size:11px;'>— falta —</span>"}
+      </summary>
+      <div style="margin-top:8px;">`;
+    FIELD_DEFS.filter(f=>f.group===l).forEach(f=>{
+      const val = esc(editAllCard[f.key]||"");
+      html += `<div class="edit-field"><label>${f.label}</label>`;
+      if(f.type==="textarea") html += `<textarea id="ea-${f.key}" rows="3">${editAllCard[f.key]||""}</textarea>`;
+      else html += `<input type="text" id="ea-${f.key}" value="${val}">`;
+      html += `</div>`;
+    });
+    html += `</div></details>`;
+  });
+  body.innerHTML = html;
+  document.getElementById("edit-all-overlay").style.display="flex";
+}
+
+function closeEditAll(){
+  document.getElementById("edit-all-overlay").style.display="none";
+  editAllCard=null;
+}
+
+async function saveEditAll(){
+  if(!editAllCard) return;
+  const btn=document.querySelector("#edit-all-overlay .btn-lg");
+  if(btn){btn.disabled=true;btn.textContent="⏳ Guardando…";}
+  // Collect all field values
+  const updated = Object.assign({},editAllCard);
+  FIELD_DEFS.forEach(f=>{
+    const el=document.getElementById("ea-"+f.key);
+    if(el) updated[f.key]=el.value;
+  });
+  // Update in allData and deck
+  const orig = allData.find(r=>r.espanol===editAllCard.espanol&&r.tema===editAllCard.tema||r.id===editAllCard.id);
+  if(orig) Object.keys(updated).forEach(k=>orig[k]=updated[k]);
+  const di = deck.findIndex(r=>r.id===editAllCard.id||(r.espanol===editAllCard.espanol&&r.tema===editAllCard.tema));
+  if(di>=0) Object.keys(updated).forEach(k=>deck[di][k]=updated[k]);
+  try {
+    const toSave=Object.assign({},updated); delete toSave._aiRaw;
+    await postGAS({action:"save",data:[toSave]});
+    marcarCambio();
+    showToast("✦ Guardado");
+    closeEditAll();
+    render();
+    updateMasteryBtnLabel();
+    if(document.getElementById("table-panel")?.classList.contains("on")) renderTable();
+  } catch(e){
+    showToast("Error: "+e.message);
+    if(btn){btn.disabled=false;btn.textContent="💾 Guardar cambios";}
+  }
+}
+
+// ── Table view ────────────────────────────────────────────────
+function toggleTableView(){
+  const p=document.getElementById("table-panel");
+  const on=p.classList.toggle("on");
+  document.getElementById("btn-table").classList.toggle("on",on);
+  // Close other panels
+  ["add-panel","search-panel"].forEach(id=>{
+    document.getElementById(id)?.classList.remove("on");
+  });
+  document.getElementById("btn-add")?.classList.remove("on");
+  document.getElementById("btn-search")?.classList.remove("on");
+  if(!on){
+    closeColFilterMenu();
+    document.getElementById("col-picker-menu")?.classList.remove("on");
+  }
+  if(on) renderTable();
+}
+
+function getFilteredForTable(){
+  // Aplica los mismos filtros que el mazo de tarjetas (tema, categoria, leccion, modo, repasar)
+  let d=allData;
+  if(filtroTema!=="Todos")d=d.filter(r=>r.tema===filtroTema);
+  if(filtroCat!=="Todas")d=d.filter(r=>r.categoria===filtroCat);
+  if(filtroLeccion!=="Todas") d=d.filter(r=>String(r.leccion||"").trim()===filtroLeccion);
+  if(filtroMode==="pending")d=d.filter(r=>isPending(r));
+  if(filtroMode==="mastered")d=d.filter(r=>isMastered(r));
+  if(masteryMode) d=d.filter(r=>String(r.repasar||"").trim().toLowerCase()==="true");
+  return d;
+}
+
+// Valor "para mostrar/filtrar" de una celda — igual a lo que se ve en la tabla
+function getCellDisplayValue(r,col){
+  let val=r[col]||"";
+  if(["Japonés","Inglés","Francés","Coreano","Italiano","Chino","Árabe","Alemán","espanol"].includes(col)){
+    const p=parseSynPron(val);
+    val=p.synonyms.join(" / ");
+  }
+  return String(val).trim();
+}
+
+// Filtros de columna estilo Excel — excluye el filtro de la propia columna (para construir su lista de valores)
+function getFilteredForTableExcludingCol(excludeCol){
+  let d=getFilteredForTable();
+  Object.keys(tableColFilters).forEach(col=>{
+    if(col===excludeCol) return;
+    const allowed=tableColFilters[col];
+    d=d.filter(r=>allowed.has(getCellDisplayValue(r,col)));
+  });
+  return d;
+}
+function getFilteredForTableFull(){
+  let d=getFilteredForTable();
+  Object.keys(tableColFilters).forEach(col=>{
+    const allowed=tableColFilters[col];
+    d=d.filter(r=>allowed.has(getCellDisplayValue(r,col)));
+  });
+  return d;
+}
+
+function sortTableData(data){
+  const col=tableSortCol, dir=tableSortDir;
+  return [...data].sort((a,b)=>{
+    let va=a[col], vb=b[col];
+    // Numeric columns
+    if(["id","ok","no","streak"].includes(col)){
+      va=parseFloat(va)||0; vb=parseFloat(vb)||0;
+      return dir==="asc" ? va-vb : vb-va;
+    }
+    va=String(va||"").toLowerCase(); vb=String(vb||"").toLowerCase();
+    if(va<vb) return dir==="asc"?-1:1;
+    if(va>vb) return dir==="asc"?1:-1;
+    return 0;
+  });
+}
+
+function renderTable(){
+  const data = sortTableData(getFilteredForTableFull());
+  document.getElementById("table-row-count").textContent = data.length+" fila"+(data.length!==1?"s":"");
+
+  const activeColFilters = Object.keys(tableColFilters).length;
+  const btnClear = document.getElementById("btn-clear-colfilters");
+  if(btnClear){
+    btnClear.style.display = activeColFilters>0 ? "inline-block" : "none";
+    btnClear.textContent = `✕ Filtros (${activeColFilters})`;
+  }
+
+  const head=document.getElementById("table-head");
+  head.innerHTML = tableVisibleCols.map(col=>{
+    const ind = tableSortCol===col ? (tableSortDir==="asc"?"▲":"▼") : "";
+    const hasFilter = !!tableColFilters[col];
+    return `<th><span class="th-sort" onclick="setTableSort('${col}')">${esc(colLabel(col))}<span class="sort-ind">${ind}</span></span><span class="th-icon ${hasFilter?'active':''}" onclick="event.stopPropagation();openColFilterMenu('${col}', this)" title="Filtrar esta columna">▾</span></th>`;
+  }).join("");
+
+  const body=document.getElementById("table-body");
+  if(!data.length){
+    body.innerHTML = `<tr><td colspan="${tableVisibleCols.length}" style="text-align:center;color:var(--text3);padding:18px;">Sin resultados con estos filtros.</td></tr>`;
+    return;
+  }
+  body.innerHTML = data.map(r=>{
+    const mastered = isMastered(r);
+    const cells = tableVisibleCols.map(col=>{
+      if(col==="repasar"){
+        const isOn=String(r.repasar||"").trim().toLowerCase()==="true";
+        return `<td style="text-align:center;"><button onclick="event.stopPropagation();toggleRepasarFromTable('${escAttr(r.espanol||"").replace(/'/g,"\\'")}','${escAttr(r.tema||"").replace(/'/g,"\\'")}')" style="background:none;border:none;cursor:pointer;font-size:16px;padding:2px;" title="${isOn?"Quitar de repasar":"Marcar para repasar"}">${isOn?"🎯":"⭕"}</button></td>`;
+      }
+      const val = getCellDisplayValue(r,col).substring(0,60);
+      return `<td title="${escAttr(String(r[col]||""))}">${esc(val)}</td>`;
+    }).join("");
+    return `<tr class="${mastered?'row-mastered':''}" onclick="jumpToCardFromTable('${esc(r.espanol||"").replace(/'/g,"\\'")}','${esc(r.tema||"").replace(/'/g,"\\'")}')" style="cursor:pointer;">${cells}</tr>`;
+  }).join("");
+}
+
+// Toggle repasar directo desde la fila de la tabla (optimista, sin abrir el visor)
+function toggleRepasarFromTable(espanol, tema){
+  const card=allData.find(r=>r.espanol===espanol&&r.tema===tema);
+  if(!card) return;
+  const prev=card.repasar;
+  const isOn=String(card.repasar||"").trim().toLowerCase()==="true";
+  card.repasar = isOn ? "" : "true";
+  const di=deck.findIndex(r=>r.espanol===espanol&&r.tema===tema);
+  if(di>=0) deck[di].repasar=card.repasar;
+  renderTable(); updateMasteryBtnLabel();
+  const toSave=Object.assign({},card); delete toSave._aiRaw;
+  postGAS({action:"save",data:[toSave]}).catch(e=>{
+    card.repasar=prev;
+    if(di>=0) deck[di].repasar=prev;
+    renderTable(); updateMasteryBtnLabel();
+    showToast("⚠️ No se guardó: "+e.message);
+  });
+}
+
+// ── Filtro de columna estilo Excel (autofiltro) ────────────────
+function openColFilterMenu(col, iconEl){
+  const menu=document.getElementById("th-filter-menu");
+  if(openColFilter===col && menu.style.display==="block"){
+    closeColFilterMenu();
+    return;
+  }
+  openColFilter=col;
+  renderColFilterMenu(col, iconEl);
+}
+
+function closeColFilterMenu(){
+  const m=document.getElementById("th-filter-menu");
+  if(m){ m.style.display="none"; m.innerHTML=""; }
+  openColFilter=null;
+}
+
+function renderColFilterMenu(col, iconEl){
+  const menu=document.getElementById("th-filter-menu");
+  const dataForCol=getFilteredForTableExcludingCol(col);
+  const counts={};
+  dataForCol.forEach(r=>{
+    const v=getCellDisplayValue(r,col);
+    counts[v]=(counts[v]||0)+1;
+  });
+  const allValues=Object.keys(counts).sort((a,b)=>a.localeCompare(b,'es'));
+  const allowed=tableColFilters[col];
+
+  menu.innerHTML = `
+    <input type="text" class="th-filter-search" placeholder="Buscar valor…" oninput="filterColMenuList(this.value)">
+    <div class="th-filter-actions">
+      <button onclick="selectAllColFilter('${col}')">Todo</button>
+      <button onclick="clearColFilter('${col}')">Ninguno</button>
+    </div>
+    <div class="th-filter-list" id="th-filter-list">
+      ${allValues.map(v=>{
+        const checked = !allowed || allowed.has(v);
+        const label = v ? esc(v) : '<span style="opacity:.5">(vacío)</span>';
+        return `<label class="th-filter-item" data-val="${escAttr(v)}">
+          <input type="checkbox" class="th-filter-cb" data-col="${escAttr(col)}" data-val="${escAttr(v)}" ${checked?'checked':''}>
+          <span class="th-val">${label}</span><span class="th-cnt">${counts[v]}</span>
+        </label>`;
+      }).join("")}
+    </div>`;
+
+  menu.querySelectorAll(".th-filter-cb").forEach(cb=>{
+    cb.addEventListener("change", ()=>toggleColFilterValue(cb.dataset.col, cb.dataset.val));
+  });
+
+  const rect=iconEl.getBoundingClientRect();
+  menu.style.display="block";
+  const menuWidth=230;
+  let left=rect.left;
+  if(left+menuWidth > window.innerWidth-8) left = window.innerWidth-menuWidth-8;
+  menu.style.left = Math.max(8,left)+"px";
+  let top = rect.bottom+4;
+  if(top+340 > window.innerHeight) top = Math.max(8, rect.top-344);
+  menu.style.top = top+"px";
+}
+
+function filterColMenuList(q){
+  q=norm(q);
+  document.querySelectorAll('#th-filter-list .th-filter-item').forEach(item=>{
+    const val=norm(item.dataset.val||"");
+    item.style.display = val.includes(q) ? "" : "none";
+  });
+}
+
+function toggleColFilterValue(col, val){
+  if(!tableColFilters[col]){
+    const dataForCol=getFilteredForTableExcludingCol(col);
+    tableColFilters[col]=new Set(dataForCol.map(r=>getCellDisplayValue(r,col)));
+  }
+  const set=tableColFilters[col];
+  if(set.has(val)) set.delete(val); else set.add(val);
+  renderTable();
+}
+
+function selectAllColFilter(col){ delete tableColFilters[col]; closeColFilterMenu(); renderTable(); }
+function clearColFilter(col){ tableColFilters[col]=new Set(); closeColFilterMenu(); renderTable(); }
+function clearAllColFilters(){ tableColFilters={}; closeColFilterMenu(); renderTable(); }
+
+function colLabel(col){
+  const labels={
+    id:"ID", tema:"Tema", subtema:"Subtema", categoria:"Categoría", leccion:"Lección",
+    registro:"Registro", dificultad:"Dificultad", tipo:"Tipo", repasar:"Repasar",
+    espanol:"Español", ok:"✓", no:"✗", streak:"Racha"
+  };
+  return labels[col]||col;
+}
+
+function setTableSort(col){
+  if(tableSortCol===col) tableSortDir = tableSortDir==="asc"?"desc":"asc";
+  else { tableSortCol=col; tableSortDir="asc"; }
+  renderTable();
+}
+
+function toggleColPicker(){
+  const m=document.getElementById("col-picker-menu");
+  const willOpen = !m.classList.contains("on");
+  m.classList.toggle("on");
+  if(willOpen){
+    m.innerHTML = ALL_COLS.map(col=>{
+      const checked = tableVisibleCols.includes(col)?"checked":"";
+      return `<label class="col-picker-item">
+        <input type="checkbox" ${checked} onchange="toggleTableCol('${col}')"> ${esc(colLabel(col))}
+      </label>`;
+    }).join("");
+  }
+}
+
+// Cierra los menús flotantes (columnas / filtro de columna) al hacer clic fuera de ellos
+document.addEventListener("click", function(e){
+  const colPicker=document.getElementById("col-picker-menu");
+  const colPickerWrap=document.querySelector(".col-picker-wrap");
+  if(colPicker && colPicker.classList.contains("on") && colPickerWrap && !colPickerWrap.contains(e.target)){
+    colPicker.classList.remove("on");
+  }
+  const fm=document.getElementById("th-filter-menu");
+  if(fm && fm.style.display==="block" && !fm.contains(e.target) && !e.target.classList.contains("th-icon")){
+    closeColFilterMenu();
+  }
+});
+// Cierra el menú de filtro de columna si se hace scroll dentro de la tabla (para que no quede mal ubicado)
+document.addEventListener("DOMContentLoaded", function(){
+  document.querySelector(".table-scroll")?.addEventListener("scroll", closeColFilterMenu);
+});
+
+function toggleTableCol(col){
+  const idx=tableVisibleCols.indexOf(col);
+  if(idx>-1) tableVisibleCols.splice(idx,1);
+  else tableVisibleCols.push(col);
+  renderTable();
+}
+
+function jumpToCardFromTable(espanol,tema){
+  const di=deck.findIndex(d=>d.espanol===espanol&&d.tema===tema);
+  if(di>=0){ idx=di; }
+  else {
+    const card=allData.find(r=>r.espanol===espanol&&r.tema===tema);
+    if(card){ deck.unshift(card); idx=0; }
+  }
+  flipped=true; editingKey=null;
+  toggleTableView();
+  render();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function exportTableCSV(){
+  const data = sortTableData(getFilteredForTableFull());
+  const rows = [tableVisibleCols.map(colLabel)];
+  data.forEach(r=>{
+    rows.push(tableVisibleCols.map(col=>String(r[col]||"")));
+  });
+  const csv = rows.map(row=>row.map(cell=>{
+    const c = String(cell).replace(/"/g,'""');
+    return c.includes(",")||c.includes('"')||c.includes("\n") ? `"${c}"` : c;
+  }).join(",")).join("\n");
+  const blob = new Blob([csv],{type:"text/csv;charset=utf-8;"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href=url; a.download="vocabulario_export.csv"; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── Dev note (notas técnicas, guardadas en hoja _DevNotes) ──────
+let devNoteLoaded=false;
+function toggleDevNote(){
+  const p=document.getElementById("dev-note-panel");
+  const on=p.classList.toggle("on");
+  if(on && !devNoteLoaded) loadDevNote(); // lazy load al abrir
+}
+async function loadDevNote(){
+  const meta=document.getElementById("dev-note-meta");
+  meta.textContent="Cargando…";
+  try {
+    const res = await postGAS({action:"getDevNote"});
+    if(res.status==="ok"){
+      document.getElementById("devNotesEd27").innerHTML = res.note||"";
+      document.getElementById("dev-note-version").value = res.version||"";
+      meta.textContent = res.updated ? "Última edición: "+res.updated : "Sin guardar aún";
+      devNoteLoaded=true;
+    } else {
+      meta.textContent = "No se pudo cargar (¿necesitas actualizar el Apps Script?)";
+    }
+  } catch(e){ meta.textContent="Error: "+e.message; }
+}
+async function saveDevNote(){
+  const html = document.getElementById("devNotesEd27").innerHTML;
+  const version = document.getElementById("dev-note-version").value.trim();
+  const meta = document.getElementById("dev-note-meta");
+  meta.textContent="Guardando…";
+  try {
+    const res = await postGAS({action:"saveDevNote", note:html, version:version});
+    if(res.status==="ok"){
+      meta.textContent="✅ Guardado · "+(res.updated||new Date().toLocaleString());
+    } else {
+      meta.textContent="⚠️ Error al guardar";
+    }
+  } catch(e){ meta.textContent="Error: "+e.message; }
+}
+function copyDevNote(){
+  const ed=document.getElementById("devNotesEd27");
+  const text=ed.innerText;
+  navigator.clipboard.writeText(text).then(
+    ()=>{document.getElementById("dev-note-meta").textContent="📋 Copiado al portapapeles";},
+    ()=>{showToast("No se pudo copiar");}
+  );
+}
+function clearDevNote(){
+  if(!confirm("¿Limpiar las notas? (no se borra de Google hasta que guardes)")) return;
+  document.getElementById("devNotesEd27").innerHTML="";
+  document.getElementById("dev-note-meta").textContent="Limpiado (sin guardar)";
+}
+
+// ── Formato del editor de notas ───────────────────────────────
+function dnFormat(cmd){
+  document.getElementById("devNotesEd27").focus();
+  document.execCommand(cmd,false,null);
+}
+// Resaltar: toggle basado en el DOM (queryCommandValue no es confiable entre navegadores)
+function dnHighlight(){
+  const ed=document.getElementById("devNotesEd27"); ed.focus();
+  const sel=window.getSelection();
+  let inHighlight=false;
+  if(sel.rangeCount){
+    let node=sel.anchorNode;
+    while(node && node!==ed){
+      if(node.nodeType===1 && node.style && node.style.backgroundColor && node.style.backgroundColor!=="transparent"){ inHighlight=true; break; }
+      node=node.parentNode;
+    }
+  }
+  document.execCommand("hiliteColor",false, inHighlight ? "transparent" : "#fff3a0");
+}
+function dnCheckbox(){
+  document.getElementById("devNotesEd27").focus();
+  document.execCommand("insertHTML",false,'<input type="checkbox"> ');
+}
+
+// ── Viñetas: toggle + Enter/Backspace controlados ─────────────
+function dnGetLi(){
+  const ed=document.getElementById("devNotesEd27");
+  const sel=window.getSelection();
+  if(!sel.rangeCount) return null;
+  let node=sel.anchorNode;
+  while(node && node!==ed){
+    if(node.nodeType===1 && node.tagName==="LI") return node;
+    node=node.parentNode;
+  }
+  return null;
+}
+function dnPlaceCursor(el, atStart){
+  const range=document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(!!atStart);
+  const sel=window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+}
+function dnBullet(){
+  const ed=document.getElementById("devNotesEd27"); ed.focus();
+  const li=dnGetLi();
+  if(li){
+    // Toggle OFF: quitar la lista y dejar texto plano
+    const ul=li.parentNode;
+    const frag=document.createDocumentFragment();
+    const div=document.createElement("div");
+    div.innerHTML=li.innerHTML||"<br>";
+    frag.appendChild(div);
+    if(ul.children.length===1){ ul.replaceWith(frag); }
+    else {
+      ul.parentNode.insertBefore(div, ul.nextSibling);
+      li.remove();
+    }
+    dnPlaceCursor(div,false);
+  } else {
+    // Toggle ON: envolver la selección/insertar <ul><li> con el cursor dentro
+    const sel=window.getSelection();
+    const selectedText=sel.rangeCount?sel.toString():"";
+    const ul=document.createElement("ul");
+    const newLi=document.createElement("li");
+    newLi.innerHTML=selectedText?esc(selectedText):"<br>";
+    ul.appendChild(newLi);
+    if(sel.rangeCount){
+      const range=sel.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(ul);
+    } else ed.appendChild(ul);
+    dnPlaceCursor(newLi,false);
+  }
+}
+// Enter y Backspace dentro de <li> — comportamiento controlado
+document.addEventListener("DOMContentLoaded",()=>{
+  const ed=document.getElementById("devNotesEd27");
+  if(!ed) return;
+  ed.addEventListener("keydown",(e)=>{
+    if(e.key!=="Enter" && e.key!=="Backspace") return;
+    const li=dnGetLi();
+    if(!li) return;
+    const isEmpty = li.textContent.trim()==="" && !li.querySelector("input,img");
+    if(e.key==="Enter"){
+      e.preventDefault();
+      const ul=li.parentNode;
+      if(!isEmpty){
+        // Línea con contenido → nuevo <li> vacío y cursor ahí
+        const newLi=document.createElement("li");
+        newLi.innerHTML="<br>";
+        li.after(newLi);
+        dnPlaceCursor(newLi,true);
+      } else {
+        // Línea vacía → salir de la lista para seguir con texto normal
+        const div=document.createElement("div");
+        div.innerHTML="<br>";
+        ul.after(div);
+        li.remove();
+        if(!ul.children.length) ul.remove();
+        dnPlaceCursor(div,true);
+      }
+    } else if(e.key==="Backspace" && isEmpty){
+      // Backspace en <li> vacío → salir limpiamente de la lista
+      e.preventDefault();
+      const ul=li.parentNode;
+      const div=document.createElement("div");
+      div.innerHTML="<br>";
+      ul.after(div);
+      li.remove();
+      if(!ul.children.length) ul.remove();
+      dnPlaceCursor(div,true);
+    }
+  });
+});
+
+// ── Quota dialog ─────────────────────────────────────────────
+let _quotaWord = "";
+function showQuotaDialog(word){
+  _quotaWord = word;
+  document.getElementById("quota-overlay").style.display="flex";
+}
+function hideQuotaDialog(){
+  document.getElementById("quota-overlay").style.display="none";
+}
+async function useClaudeForWord(){
+  hideQuotaDialog();
+  // Re-lanzar con tipoHint forzado a 'claude' para que el backend use Claude
+  const btn = document.getElementById("quota-claude-btn");
+  const prevTipo = tipoHint;
+  tipoHint = "claude_fallback"; // señal especial
+  setBtnLoading(true);
+  try {
+    const body = {action:"add", word:_quotaWord, conversacion:aiConversation, tipoHint:"claude_fallback"};
+    const res = await postGAS(body);
+    if(res.status==="éxito"){
+      addPreviewData = res.row;
+      aiConversation.push({role:"user", content:`Genera la fila para: "${_quotaWord}"`});
+      aiConversation.push({role:"assistant", content: res.aiRaw||JSON.stringify(res.row)});
+      showAddPreview(res.row);
+      document.getElementById("chat-wrap").classList.add("on");
+      appendChatMsg("ai","Generé la entrada con Claude. ¿Ajustas algo?");
+    } else {
+      alert("Error con Claude: "+(res.message||"Error desconocido"));
+      tipoHint = prevTipo;
+    }
+  } catch(e){
+    alert("Error: "+e.message);
+    tipoHint = prevTipo;
+  }
+  setBtnLoading(false);
+}
+
+// ── POST a GAS ────────────────────────────────────────────────
+async function postGAS(body){
+  let rawText = "";
+  try {
+    const r = await fetch(SCRIPT_URL,{
+      method:"POST",
+      headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body:JSON.stringify(body)
+    });
+    rawText = await r.text();
+    const res = JSON.parse(rawText);
+    if(res&&res.status==="quota") throw new Error("QUOTA_EXCEEDED");
+    // Also catch Apps Script error that contains quota info in message
+    if(res&&res.status==="error"&&res.message&&res.message.includes("quota")) throw new Error("QUOTA_EXCEEDED");
+    if(res&&res.status==="error"&&res.message&&res.message.includes("429")) throw new Error("QUOTA_EXCEEDED");
+    return res;
+  } catch(e) {
+    if(e.message==="QUOTA_EXCEEDED") throw e; // re-throw quota errors as-is
+    // If JSON parse failed, check raw text for quota clues
+    if(rawText&&(rawText.includes("429")||rawText.includes("quota")||rawText.includes("QUOTA"))) throw new Error("QUOTA_EXCEEDED");
+    throw e;
+  }
+}
+</script>
+</body>
+</html>

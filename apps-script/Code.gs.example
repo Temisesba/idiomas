@@ -1,0 +1,647 @@
+﻿// ================================================================
+// Apps Script: Vocabulario Web App â€” GEMINI EDITION
+// IA: GEMINI (Google AI Studio) â€” gratis
+// ================================================================
+// INSTRUCCIONES:
+// 1. Abre tu Google Sheets â†’ Extensiones â†’ Apps Script
+// 2. Pega TODO este cÃ³digo (reemplaza lo anterior)
+// 3. Guarda (Ctrl+S)
+// 4. Implementar â†’ Nueva implementaciÃ³n â†’ AplicaciÃ³n web
+//    - Ejecutar como: Yo
+//    - QuiÃ©n tiene acceso: Cualquier persona
+// 5. Copia el link /exec que te da
+// ================================================================
+// COLUMNAS ACTUALES EN TU SHEET:
+// id, tema, subtema, categoria, leccion, registro, dificultad, tipo,
+// espanol, JaponÃ©s, InglÃ©s, FrancÃ©s,
+// estructura_JaponÃ©s, estructura_FrancÃ©s, estructura_InglÃ©s, estructura_NA,
+// ejemplo_JaponÃ©s, ejemplo_FrancÃ©s, ejemplo_InglÃ©s, ejemplo_NA,
+// notas_JaponÃ©s, notas_FrancÃ©s, notas_InglÃ©s, notas_NA,
+// conjugacion_InglÃ©s, conjugacion_FrancÃ©s, conjugacion_JaponÃ©s,
+// ok, no, streak
+// ================================================================
+
+// GEMINI â€” reemplaza la clave con la tuya real:
+const GEMINI_KEY = 'TU_GEMINI_KEY_AQUI';
+const GEMINI_API = 'https://generativelanguage.googleapis.com/v1/models/gemini-3.5-flash:generateContent?key=' + GEMINI_KEY;
+
+// CLAUDE â€” reemplaza la clave con la tuya real:
+const CLAUDE_KEY   = 'TU_CLAUDE_KEY_AQUI';
+const CLAUDE_MODEL = 'claude-haiku-4-5-20251001';
+const CLAUDE_API   = 'https://api.anthropic.com/v1/messages';
+
+// â”€â”€ doGet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function doGet(e) {
+  try {
+    const sheet = getSheet();
+    const data  = sheetToJson(sheet);
+    return jsonResponse({ status: 'ok', data: data });
+  } catch(err) {
+    return jsonResponse({ status: 'error', message: err.message });
+  }
+}
+
+// â”€â”€ doPost â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function doPost(e) {
+  try {
+    const payload = JSON.parse(e.postData.contents);
+
+    if (payload.action === 'save') {
+      saveToSheet(payload.data);
+      return jsonResponse({ status: 'Ã©xito' });
+    }
+
+    // Generar entrada nueva con IA (con historial de conversaciÃ³n para feedback)
+    if (payload.action === 'add') {
+      const sheet   = getSheet();
+      const headers = getHeaders(sheet);
+      const allRows = sheetToJson(sheet);
+
+      // Generamos PRIMERO con Gemini (corrige tilde, singular, etc.)
+      // Luego comparamos el espaÃ±ol resultante normalizado contra la BD
+      const rowData = llamarGemini(payload.word, payload.conversacion || [], headers, allRows, payload.tipoHint);
+      rowData['ok']     = 0;
+      rowData['no']     = 0;
+      rowData['streak'] = 0;
+      const lastRow = sheet.getLastRow();
+      const lastId  = lastRow > 1 ? (parseInt(sheet.getRange(lastRow, 1).getValue()) || lastRow - 1) : 0;
+      rowData['id'] = lastId + 1;
+
+      // Duplicado: comparamos el espaÃ±ol que generÃ³ la IA (ya con tilde/singular)
+      // Solo bloquea si la normalizaciÃ³n es EXACTAMENTE igual (Ã¡rbol == arbol == Arbol)
+      const generatedEsp = normalizeText(rowData.espanol || payload.word);
+      const duplicate = allRows.find(r => normalizeText(r.espanol || '') === generatedEsp);
+      if (duplicate) {
+        return jsonResponse({ 
+          status: 'duplicate', 
+          message: 'Â¡Esta palabra ya existe!',
+          existing: duplicate,
+          generated: rowData  // tambiÃ©n devolvemos la versiÃ³n nueva por si quiere forzar
+        });
+      }
+
+      return jsonResponse({ status: 'Ã©xito', row: rowData, aiRaw: rowData._aiRaw });
+    }
+
+    // Generar con feedback: el usuario dice "no, me refiero a X"
+    if (payload.action === 'feedback') {
+      const sheet   = getSheet();
+      const headers = getHeaders(sheet);
+      const allRows = sheetToJson(sheet);
+      let rowData;
+      try {
+        rowData = llamarGemini(payload.word, payload.conversacion || [], headers, allRows, payload.tipoHint);
+      } catch(aiErr) {
+        if (aiErr && aiErr.isQuota) return jsonResponse({ status: 'quota', message: 'Gemini agotÃ³ su cuota. Â¿Usar Claude?' });
+        throw aiErr;
+      }
+      rowData['ok'] = 0; rowData['no'] = 0; rowData['streak'] = 0;
+      return jsonResponse({ status: 'Ã©xito', row: rowData, aiRaw: rowData._aiRaw });
+    }
+
+    // Preguntar a cuÃ¡l significado en espaÃ±ol se refiere (cuando input es en otro idioma)
+    if (payload.action === 'clarify') {
+      const result = pedirClarificacion(payload.word, payload.conversacion || []);
+      return jsonResponse(result);
+    }
+
+    // Notas tÃ©cnicas del desarrollador â€” guardadas en hoja oculta _DevNotes
+    if (payload.action === 'getDevNote') {
+      return jsonResponse(getDevNote());
+    }
+    if (payload.action === 'saveDevNote') {
+      return jsonResponse(saveDevNote(payload.note || ''));
+    }
+
+    return jsonResponse({ status: 'error', message: 'AcciÃ³n no reconocida.' });
+  } catch(err) {
+    return jsonResponse({ status: 'error', message: err.message });
+  }
+}
+
+// â”€â”€ Normalizar texto â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function normalizeText(s) {
+  return String(s || '').toLowerCase().trim()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s*\(.*?\)\s*/g, '').trim(); // quitar pronunciaciÃ³n entre parÃ©ntesis
+}
+
+// â”€â”€ Helpers de hoja â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function getSheet() {
+  return SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+}
+function getHeaders(sheet) {
+  return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+}
+
+function sheetToJson(sheet) {
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const [headers, ...rows] = sheet.getDataRange().getValues();
+  const espIdx = headers.indexOf('espanol');
+  const mainLangs = ['InglÃ©s','JaponÃ©s','FrancÃ©s','Coreano','Italiano','Chino','Ãrabe','AlemÃ¡n'];
+  return rows
+    .filter(r => {
+      const hasEsp = espIdx >= 0 && r[espIdx] && String(r[espIdx]).trim();
+      const hasAnyLang = mainLangs.some(l => {
+        const i = headers.indexOf(l);
+        return i >= 0 && r[i] && String(r[i]).trim();
+      });
+      return hasEsp || hasAnyLang;
+    })
+    .map(r => {
+      const obj = {};
+      headers.forEach((h, i) => { obj[h] = r[i] === null || r[i] === undefined ? '' : String(r[i]); });
+      return obj;
+    });
+}
+
+function saveToSheet(data) {
+  const sheet   = getSheet();
+  const headers = getHeaders(sheet);
+  const sheetData = sheet.getDataRange().getValues();
+  const espIdx = headers.indexOf('espanol');
+  const temaIdx = headers.indexOf('tema');
+
+  data.forEach(updatedRow => {
+    const espanol = String(updatedRow['espanol'] || '').trim();
+    const tema    = String(updatedRow['tema']    || '').trim();
+    const idIdx   = headers.indexOf('id');
+    const ingIdx2 = headers.indexOf('InglÃ©s');
+    const rowId   = String(updatedRow['id'] || '').trim();
+    const ingVal  = String(updatedRow['InglÃ©s'] || '').trim();
+    
+    // Normalize for fuzzy match: remove pronunciation in parens, lowercase
+    function normEsp(s){ return String(s||'').toLowerCase().replace(/\s*\([^)]*\)/g,'').replace(/\s+/g,' ').trim(); }
+    const espNorm = normEsp(espanol);
+
+    const rowIdx  = sheetData.findIndex((r, i) => {
+      if(i === 0) return false;
+      // 1. Match by ID (most reliable)
+      if(rowId && idIdx >= 0 && String(r[idIdx]||'').trim() === rowId) return true;
+      const rowEsp  = String(r[espIdx]  || '').trim();
+      const rowTema = String(r[temaIdx] || '').trim();
+      const rowIng  = ingIdx2 >= 0 ? String(r[ingIdx2] || '').trim() : '';
+      const temaMatch = !tema || !rowTema || rowTema === tema;
+      // 2. Exact espanol match
+      if(espanol && rowEsp === espanol) return temaMatch;
+      // 3. Normalized espanol match (handles "FrÃ­o" vs "FrÃ­o / GÃ©lido")
+      if(espanol && normEsp(rowEsp) === espNorm) return temaMatch;
+      // 4. InglÃ©s match for grammar cards with empty espanol
+      if(!espanol && ingVal && rowIng === ingVal) return temaMatch;
+      return false;
+    });
+    if (rowIdx > 0) {
+      // Fila existente â€” actualizar
+      const LANGS = ['JaponÃ©s','InglÃ©s','FrancÃ©s','Coreano','Italiano','Chino','Ãrabe','AlemÃ¡n'];
+      const colsToUpdate = [
+        'ok','no','streak','repasar','espanol','subtema','categoria','leccion','registro','dificultad','tipo','tema',
+        ...LANGS,
+        ...LANGS.map(l=>'notas_'+l),
+        ...LANGS.map(l=>'ejemplo_'+l),
+        ...LANGS.map(l=>'estructura_'+l),
+        ...LANGS.map(l=>'conjugacion_'+l),
+      ];
+      colsToUpdate.forEach(col => {
+        const colI = headers.indexOf(col);
+        if (colI >= 0 && updatedRow[col] !== undefined) {
+          sheetData[rowIdx][colI] = updatedRow[col];
+        }
+      });
+    } else {
+      // Fila nueva â€” agregar al final
+      appendRowToSheet(sheet, headers, updatedRow);
+    }
+  });
+  if (sheetData.length > 1) {
+    sheet.getRange(1, 1, sheetData.length, headers.length).setValues(sheetData);
+  }
+}
+
+function appendRowToSheet(sheet, headers, rowData) {
+  const fila = headers.map(col => {
+    const v = rowData[col];
+    return v === undefined || v === null ? '' : String(v);
+  });
+  sheet.appendRow(fila);
+}
+
+// â”€â”€ Pedir clarificaciÃ³n cuando input es en otro idioma â”€â”€â”€â”€â”€â”€â”€â”€
+function pedirClarificacion(word, conversacion) {
+  const messages = [];
+  conversacion.forEach(m => {
+    messages.push({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] });
+  });
+  messages.push({
+    role: 'user',
+    parts: [{ text: `El usuario escribiÃ³: "${word}"\n\nEsto parece estar en inglÃ©s, japonÃ©s o francÃ©s (no en espaÃ±ol). ` +
+      `Devuelve un JSON con estas opciones en espaÃ±ol para que el usuario elija a cuÃ¡l significado se refiere:\n` +
+      `{"opciones": ["significado1 en espaÃ±ol", "significado2 en espaÃ±ol", "significado3 en espaÃ±ol"], "palabra_detectada": "la palabra limpia sin pronunciaciÃ³n", "idioma_detectado": "InglÃ©s/JaponÃ©s/FrancÃ©s"}\n` +
+      `MÃ¡ximo 4 opciones. SOLO JSON, sin markdown.` }]
+  });
+
+  try {
+    const response = UrlFetchApp.fetch(GEMINI_API, {
+      method: 'post', contentType: 'application/json',
+      payload: JSON.stringify({ contents: messages }),
+      muteHttpExceptions: true
+    });
+    const data = JSON.parse(response.getContentText());
+    if (data.error) return { status: 'error', message: data.error.message };
+    let raw = data.candidates[0].content.parts[0].text.trim();
+    raw = raw.replace(/```json/i,'').replace(/```/g,'').trim();
+    const parsed = JSON.parse(raw);
+    return { status: 'clarify', ...parsed };
+  } catch(e) {
+    return { status: 'error', message: e.message };
+  }
+}
+
+// â”€â”€ Router: elige IA segÃºn tipoHint â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// GramÃ¡tica â†’ Claude (prompt rico, tokens no importan tanto)
+// Todo lo demÃ¡s â†’ Gemini (gratis)
+// Si Gemini falla con 429 â†’ devuelve status:'quota' para que el front pregunte
+function llamarGemini(input, conversacion, headers, allRows, tipoHint) {
+  tipoHint = tipoHint || 'auto';
+  // GramÃ¡tica o fallback explÃ­cito â†’ Claude directo
+  if (tipoHint === 'gramatica' || tipoHint === 'claude_fallback') {
+    return llamarClaude(input, conversacion, headers, allRows);
+  }
+  
+  // Intentar con Gemini primero
+  try {
+    const result = llamarGeminiDirecto(input, conversacion, headers, allRows, tipoHint);
+    
+    // Si Gemini devolviÃ³ campos vacÃ­os en los idiomas principales â†’ auto-fallback a Claude
+    const emptyLangs = ['JaponÃ©s','InglÃ©s','FrancÃ©s'].filter(l => !result[l] || String(result[l]).trim() === '');
+    if (emptyLangs.length >= 2) {
+      // Gemini no completÃ³ los idiomas â€” usar Claude automÃ¡ticamente
+      Logger.log('Gemini dejÃ³ vacÃ­os: ' + emptyLangs.join(', ') + ' â€” usando Claude como fallback');
+      try {
+        return llamarClaude(input, conversacion, headers, allRows);
+      } catch(claudeErr) {
+        // Si Claude tambiÃ©n falla, devolver lo que tenga Gemini
+        Logger.log('Claude fallback tambiÃ©n fallÃ³: ' + claudeErr.message);
+        return result;
+      }
+    }
+    return result;
+  } catch(geminiErr) {
+    // Gemini fallÃ³ (429, 503, etc.) â†’ auto-fallback a Claude si estÃ¡ configurado
+    if (CLAUDE_KEY && CLAUDE_KEY !== 'sk-ant-TUCLAVEAQUI') {
+      Logger.log('Gemini fallÃ³ (' + geminiErr.message + ') â€” usando Claude automÃ¡ticamente');
+      return llamarClaude(input, conversacion, headers, allRows);
+    }
+    throw geminiErr; // Re-throw si no hay Claude configurado
+  }
+}
+
+// â”€â”€ Gemini (vocabulario, verbos, frases) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function llamarGeminiDirecto(input, conversacion, headers, allRows, tipoHint) {
+  tipoHint = tipoHint || 'auto';
+    var systemPrompt = [
+    'Vocabulario multilingÃ¼e para estudiante de MAESTRÃA. EspaÃ±ol=base. Responde SOLO JSON.',
+    '',
+    'FORMATO:',
+    '- SinÃ³nimos primero separados por " / ", pronunciaciÃ³n fonÃ©tica AL FINAL entre parÃ©ntesis.',
+    '  âœ“ "Salience / Prominence (SEI-li-ens / PROM-i-nens)"  âœ— "Salience (SEI-li-ens) / Prominence"',
+    '- JaponÃ©s: kanjiã€Žkanaã€ï¼ˆRomajiï¼‰ SIN parÃ©ntesis latinos extra.',
+    '  Varios: "é¦¬ã€Žã†ã¾ã€ï¼ˆUmaï¼‰ / é§¿é¦¬ã€Žã—ã‚…ã‚“ã‚ã€ï¼ˆShunmeï¼‰"',
+    '- PronunciaciÃ³n en sÃ­labas espaÃ±ol (no IPA).',
+    '',
+    'SINÃ“NIMOS ESTRICTOS: Solo palabras INTERCAMBIABLES en la misma oraciÃ³n.',
+    '  âœ“ Prominencia/Saliencia  âœ— Leer/Analizar/Interpretar (son palabras distintas)',
+    '  Todos los idiomas deben tener los mismos sinÃ³nimos que el espaÃ±ol â€” no inventar extras.',
+    '',
+    'SINGULAR: Si input es plural, devolver singular. Explicar plural en notas.',
+    '',
+    'MAESTRÃA: TÃ©rminos tÃ©cnicos/modismos â†’ explicar significado real en notas_*, no traducciÃ³n literal.',
+    '',
+    'CONJUGACIONES (solo verbos):',
+    '- conjugacion_InglÃ©s: "run / ran / will run / runs / running"',
+    '- conjugacion_FrancÃ©s: "courir / j\'ai couru / courrai / cours!"',
+    '- conjugacion_JaponÃ©s: "é£Ÿã¹ã¾ã™ (Tabemasu) / é£Ÿã¹ã¦ (Tabete) / é£Ÿã¹ã¾ã—ãŸ (Tabemashita) / é£Ÿã¹ã¾ã›ã‚“ (Tabemasen) / é£Ÿã¹ã¾ã›ã‚“ã§ã—ãŸ (Tabemasen deshita)"',
+    '  Labels: presente(ã¾ã™) / gerundio(ã¦) / pasado / negativo / neg-pasado',
+    '- No verbo â†’ dejar conjugacion_* vacÃ­o.',
+    '',
+    'EJEMPLOS DE USO (ejemplo_*):',
+    'Para idiomas con escritura no latina: oraciÃ³n + (transliteraciÃ³n/romanizaciÃ³n) + " â€” " + traducciÃ³n en espaÃ±ol.',
+    '- ejemplo_InglÃ©s:  "She reads papers every morning. â€” Lee artÃ­culos cada maÃ±ana."',
+    '- ejemplo_JaponÃ©s: "æ¯Žæœæœ¬ã‚’èª­ã¿ã¾ã™ã€‚(Mainichi hon wo yomimasu.) â€” Leo libros cada maÃ±ana."',
+    '- ejemplo_FrancÃ©s: "Je lis des articles. â€” Leo artÃ­culos."',
+    '- ejemplo_Coreano: "ë§¤ì¼ ì±…ì„ ì½ì–´ìš”. (Maeil chaegeul ilgeoyo.) â€” Leo libros cada maÃ±ana."',
+    '- ejemplo_Chino:   "å¥¹æ¯å¤©è¯»ä¹¦ã€‚(TÄ mÄ›itiÄn dÃºshÅ«.) â€” Ella lee cada maÃ±ana."',
+    '- ejemplo_Ãrabe:   "Ø£Ù‚Ø±Ø£ ÙƒÙ„ ÙŠÙˆÙ…. (Aqra kull yawm.) â€” Leo cada dÃ­a."',
+    '- ejemplo_Italiano:"Lei legge ogni mattina. â€” Ella lee cada maÃ±ana."',
+    '- ejemplo_AlemÃ¡n:  "Sie liest jeden Morgen. â€” Ella lee cada maÃ±ana."',
+    '- La transliteraciÃ³n entre parÃ©ntesis es OBLIGATORIA para japonÃ©s, coreano, chino y Ã¡rabe.',
+    '- Para verbos: usar conjugado. Para gramÃ¡tica: mostrar ambas formas.',
+    '',
+    'DETECCIÃ“N: espaÃ±olâ†’base. Otro idiomaâ†’"espanol" es la definiciÃ³n maestra en espaÃ±ol.',
+    'Verboâ†’tipo=verbo+conjugaciones. Frase Ãºtilâ†’tipo=frase. Conectorâ†’tipo=conector.',
+    '',
+    'CRÃTICO: Los campos espanol, JaponÃ©s, InglÃ©s, FrancÃ©s son OBLIGATORIOS. NUNCA vacÃ­os.',
+    'Los campos Coreano, Italiano, Chino, Ãrabe, AlemÃ¡n tambiÃ©n deben llenarse si existen en las columnas.',
+    '- "espanol": SIEMPRE con la palabra y pronunciaciÃ³n. Es el campo base.',
+    '- "JaponÃ©s": SIEMPRE con kanjiã€Žkanaã€ï¼ˆRomajiï¼‰. Sin kanji: hiraganaï¼ˆRomajiï¼‰.',
+    '- "InglÃ©s", "FrancÃ©s", "Italiano", "AlemÃ¡n": palabra (pronunciaciÃ³n).',
+    '- "Coreano": hangul (RomanizaciÃ³n).',
+    '- "Chino": æ±‰å­— (pÄ«nyÄ«n).',
+    '- "Ãrabe": ÙƒÙ„Ù…Ø© (transliteraciÃ³n).',
+    'Si no hay traducciÃ³n â†’ "NA (NA)". Nunca dejar vacÃ­o.',
+    '',
+    'NUEVOS IDIOMAS â€” FORMATO OBLIGATORIO (pronunciaciÃ³n SIEMPRE entre parÃ©ntesis latinos al final):',
+    '- Coreano:  hangul (RomanizaciÃ³n) â€” ej: "ë¬¼ (Mul)" / "ì‚¬ëž‘í•´ (Saranghae)". NUNCA usar ã€ã€‘o ã€Žã€.',
+    '- Italiano: palabra (pronunciaciÃ³n) â€” ej: "acqua (AK-kua)".',
+    '- Chino:    æ±‰å­— (pÄ«nyÄ«n) â€” ej: "æ°´ (ShuÇ)" / "ä½ å¥½ (NÇ hÇŽo)". NUNCA usar ã€ã€‘o ã€Žã€.',
+    '- Ãrabe:    ÙƒÙ„Ù…Ø© (transliteraciÃ³n) â€” ej: "Ù…Ø§Ø¡ (Maa)" / "Ù…Ø±Ø­Ø¨Ø§ (Marhaba)". NUNCA usar ã€ã€‘o ã€Žã€.',
+    '- AlemÃ¡n:   Wort (pronunciaciÃ³n) â€” ej: "Wasser (VAS-ser)".',
+    'Si el usuario no especifica quÃ© idiomas quiere, llena TODOS los disponibles.',
+    'Si no existe traducciÃ³n natural â†’ "NA (NA)"',
+    '',
+    'CONJUGACIONES para nuevos idiomas (solo verbos):',
+    '- conjugacion_Coreano: "ë¨¹ì–´ìš” (Meogeoyo) / ë¨¹ì–´ì„œ (Meogeoseo) / ë¨¹ì—ˆì–´ìš” (Meogeosseoyo) / ì•ˆ ë¨¹ì–´ìš” (An meogeoyo)"',
+    '  Labels: presente / conector / pasado / negativo',
+    '- conjugacion_Italiano: "mangio / mangiavo / mangerÃ² / mangia! (imperativo)"',
+    '  Labels: presente / imperfecto / futuro / imperativo',
+    '- conjugacion_Chino: sin conjugaciÃ³n formal â€” notar aspectos con äº†(le)/è¿‡(guÃ²)/ç€(zhe)',
+    '- conjugacion_Ãrabe: presente (Ù…Ø¶Ø§Ø±Ø¹) / pasado (Ù…Ø§Ø¶ÙŠ) / imperativo',
+    '- conjugacion_AlemÃ¡n: "esse / aÃŸ / werde essen / isst (3Âª persona)"',
+    '  Labels: presente / pasado / futuro / 3Âª persona',
+    '',
+    'VALORES:',
+    '- tema: Vocabulario|Frases de Supervivencia|GramÃ¡tica|Conectores|ConversaciÃ³n',
+    '- categoria: Saludos y CortesÃ­a|Datos Personales|Comida y Bebidas|El Hogar|Personas y Familia|Adjetivos|Verbos|PartÃ­culas|Pronombres|Tiempos Gramaticales|NÃºmeros|Tiempo y Frecuencia|Conectores|Expresiones|Instrucciones de Clase|Preguntas|Objetos|Lugares|Supervivencia y Social|Vocabulario General',
+    '- dificultad: BÃ¡sico|Elemental|Intermedio|Intermedio-Alto',
+    '- tipo: palabra|frase|gramÃ¡tica|conector|verbo|conversaciÃ³n',
+    '- registro: Formal|EstÃ¡ndar|Casual|Informal|(vacÃ­o)',
+    '',
+    'COLUMNAS DISPONIBLES: \' + headers.join(\', \') + \'',
+    'Idiomas principales: espanol, JaponÃ©s, InglÃ©s, FrancÃ©s, Coreano, Italiano, Chino, Ãrabe, AlemÃ¡n',
+    'Por cada idioma hay: notas_*, ejemplo_*, estructura_*, conjugacion_*'
+  ].join('\n');
+  const messages = [];
+  if (conversacion && conversacion.length > 0) {
+    conversacion.forEach((m, i) => {
+      let c = m.content;
+      if (i === 0) {
+        const th = tipoHint !== 'auto' ? `\nHINT: tipo="${tipoHint}".` : '';
+        c = systemPrompt + th + '\n\n=== NUEVA ENTRADA ===\n' + c;
+      }
+      messages.push({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: c }] });
+    });
+  } else {
+    const th = tipoHint !== 'auto' ? `\n\nHINT: tipo="${tipoHint}".` : '';
+    messages.push({ role: 'user', parts: [{ text: systemPrompt + th + '\n\nGenera la fila para: "' + input + '"' }] });
+  }
+
+  const response = UrlFetchApp.fetch(GEMINI_API, {
+    method: 'post', contentType: 'application/json',
+    payload: JSON.stringify({ contents: messages }),
+    muteHttpExceptions: true
+  });
+
+  const code = response.getResponseCode();
+  if (code === 429) {
+    // Devolver seÃ±al especial â€” el front preguntarÃ¡ si quiere usar Claude
+    throw { isQuota: true, message: 'QUOTA_EXCEEDED' };
+  }
+  if (code !== 200) throw new Error('Gemini respondiÃ³ cÃ³digo ' + code + ': ' + response.getContentText().substring(0, 300));
+
+  const data = JSON.parse(response.getContentText());
+  if (data.error) throw new Error('Gemini error: ' + data.error.message);
+
+  let raw = data.candidates[0].content.parts[0].text.trim();
+  raw = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+  const parsed = JSON.parse(raw);
+  parsed._aiRaw = raw;
+  return parsed;
+}
+
+// â”€â”€ Claude (gramÃ¡tica y fallback) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function llamarClaude(input, conversacion, headers, allRows) {
+  if (!CLAUDE_KEY || CLAUDE_KEY === 'sk-ant-TUCLAVEAQUI') {
+    throw new Error('Configura tu clave de Claude en el Apps Script (CLAUDE_KEY).');
+  }
+
+    var systemPrompt = [
+    'Eres el asistente de vocabulario multilingÃ¼e de una estudiante de MAESTRÃA.\\nEspaÃ±ol es siempre la lengua base. Responde ÃšNICAMENTE con JSON vÃ¡lido, sin markdown ni texto extra.\\n\\nâš ï¸ CAMPO "espanol" ES OBLIGATORIO: SIEMPRE debe tener contenido. Es el campo mÃ¡s importante.',
+    'âš ï¸ CAMPOS "JaponÃ©s", "InglÃ©s", "FrancÃ©s" SON OBLIGATORIOS: NUNCA los dejes vacÃ­os o "".',
+    'âš ï¸ JAPONÃ‰S SIEMPRE con romaji: kanjiã€Žkanaã€ï¼ˆRomajiï¼‰ â€” ej: æ„›ã—ã¦ã‚‹ã€Žã‚ã„ã—ã¦ã‚‹ã€ï¼ˆAishiteruï¼‰',
+    '',
+    'FORMATO OBLIGATORIO:',
+    '1. SINÃ“NIMOS PRIMERO, PRONUNCIACIÃ“N DEBAJO:',
+    '   âœ“ CORRECTO:   "Salience / Prominence (SEI-li-ens / PROM-i-nens)"',
+    '   âœ— INCORRECTO: "Salience (SEI-li-ens) / Prominence (PROM-i-nens)"',
+    '2. JAPONÃ‰S: kanjiã€Žhiraganaã€ï¼ˆRomajiï¼‰ â€” SIN parÃ©ntesis latinos extra.',
+    '   Con kanji: é£Ÿã¹ã¾ã™ã€ŽãŸã¹ã¾ã™ã€ï¼ˆTabemasuï¼‰  Sin kanji: ã‚ã‚ŠãŒã¨ã†ï¼ˆArigatouï¼‰',
+    '   Varios sinÃ³nimos: "é¦¬ã€Žã†ã¾ã€ï¼ˆUmaï¼‰ / é§¿é¦¬ã€Žã—ã‚…ã‚“ã‚ã€ï¼ˆShunmeï¼‰"',
+    '3. PronunciaciÃ³n en sÃ­labas de espaÃ±ol (no IPA). Solo para EspaÃ±ol, InglÃ©s y FrancÃ©s.',
+    '',
+    'SINÃ“NIMOS ESTRICTOS: Solo palabras intercambiables en la misma oraciÃ³n.',
+    '  âœ“ Prominencia / Saliencia  âœ— Leer / Analizar / Interpretar',
+    '  Los sinÃ³nimos en otros idiomas deben corresponder exactamente a los del espaÃ±ol.',
+    '',
+    'SINGULAR: Si el input estÃ¡ en plural, devolver singular y explicar en notas.',
+    '',
+    'CONTEXTO MAESTRÃA: TÃ©rminos tÃ©cnicos, modismos y expresiones figuradas â†’ explicar significado',
+    '  real en notas_*, no traducciÃ³n literal. Ej: "salto de rana" = avance disruptivo tecnolÃ³gico.',
+    '',
+    'CONJUGACIONES (solo cuando tipo = "verbo"):',
+    '- conjugacion_InglÃ©s:  "run / ran / will run / runs / running"',
+    '  Labels: presente / pasado / futuro / 3Âª persona / progresivo',
+    '- conjugacion_FrancÃ©s: "courir / j\'ai couru / courrai / cours!"',
+    '  Labels: presente / passÃ© composÃ© / futuro / imperativo',
+    '- conjugacion_JaponÃ©s: "é£Ÿã¹ã¾ã™ (Tabemasu) / é£Ÿã¹ã¦ (Tabete) / é£Ÿã¹ã¾ã—ãŸ (Tabemashita) / é£Ÿã¹ã¾ã›ã‚“ (Tabemasen) / é£Ÿã¹ã¾ã›ã‚“ã§ã—ãŸ (Tabemasen deshita)"',
+    '  Labels: presente(ã¾ã™) / gerundio(ã¦) / pasado / negativo / neg-pasado',
+    '  SIEMPRE incluir romaji entre parÃ©ntesis despuÃ©s de cada forma japonesa.',
+    '- Si NO es verbo â†’ dejar conjugacion_* en "".',
+    '',
+    'DIFERENCIAS GRAMATICALES (input con "vs" o pregunta de diferencia):',
+    'A) Detectar el idioma de la comparaciÃ³n:',
+    '   - "for vs to" â†’ inglÃ©s â†’ notas_InglÃ©s tiene explicaciÃ³n completa con ejemplos',
+    '   - "pour vs pour que" â†’ francÃ©s â†’ notas_FrancÃ©s tiene la explicaciÃ³n',
+    '   - "ã¯ vs ãŒ" â†’ japonÃ©s â†’ notas_JaponÃ©s tiene la explicaciÃ³n',
+    'B) Para CADA idioma:',
+    '   - Â¿Existe distinciÃ³n equivalente real? â†’ explicar con ejemplos en ese idioma',
+    '   - Â¿No existe? â†’ poner exactamente "NA"',
+    'C) estructura_* del idioma principal: fÃ³rmula (ej: "VERB + to + INFINITIVE vs FOR + noun/gerund")',
+    'D) ejemplo_* del idioma principal: oraciÃ³n real mostrando AMBAS formas',
+    'E) tema="GramÃ¡tica", tipo="gramÃ¡tica"',
+    'F) SIEMPRE llenar los campos de idioma asÃ­:',
+    '   - "espanol": RESUMEN en espaÃ±ol de QUÃ‰ es y CUÃNDO se usa. Incluye pronunciaciÃ³n.',
+    '     Si es inglÃ©s: "ArtÃ­culo \'the\' â€” cuÃ¡ndo usar y omitir en inglÃ©s (the)"',
+    '     Si es comparaciÃ³n: "Para vs A â€” diferencia entre for y to en inglÃ©s (PA-ra / a)"',
+    '     NUNCA vacÃ­o. El espaÃ±ol es la base y debe explicar el concepto.',
+    '   - "InglÃ©s": las palabras con pronunciaciÃ³n: "the â€” definite article (the)" o "for vs to (for / tu)"',
+    '   - "JaponÃ©s": equivalente si existe con pronunciaciÃ³n, si no: "NA (NA)"',
+    '   - "FrancÃ©s": equivalente si existe con pronunciaciÃ³n, si no: "NA (NA)"',
+    '   NUNCA dejar estos campos vacÃ­os.',
+    '',
+    'NOTAS (notas_*): SIEMPRE en ESPAÃ‘OL, sin excepciÃ³n. No en japonÃ©s, coreano, Ã¡rabe, etc.',
+    '  âœ“ notas_JaponÃ©s: "En japonÃ©s no hay artÃ­culos; se usa ãã® para especificar."',
+    '  âœ— notas_JaponÃ©s: "æ—¥æœ¬èªžã§ã¯..." â€” PROHIBIDO escribir las notas en otro idioma.',
+    '  ExcepciÃ³n Ãºnica: notas_InglÃ©s puede estar en inglÃ©s si la explicaciÃ³n es gramatical inglesa.',
+    '',
+    'EJEMPLOS DE USO (ejemplo_*):',
+    'Formato: oraciÃ³n en el idioma + " (transliteraciÃ³n)" + " â€” " + traducciÃ³n al espaÃ±ol.',
+    'Para idiomas con escritura no latina, la transliteraciÃ³n/romanizaciÃ³n es OBLIGATORIA entre parÃ©ntesis.',
+    '- ejemplo_InglÃ©s:  "She reads papers every morning. â€” Lee artÃ­culos cada maÃ±ana."',
+    '- ejemplo_JaponÃ©s: "æ¯Žæœæœ¬ã‚’èª­ã¿ã¾ã™ã€‚(Mainichi hon wo yomimasu.) â€” Leo libros cada maÃ±ana."',
+    '- ejemplo_FrancÃ©s: "Je lis des articles. â€” Leo artÃ­culos."',
+    '- ejemplo_Coreano: "ë§¤ì¼ ì•„ì¹¨ ì±…ì„ ì½ì–´ìš”. (Maeil achim chaegeul ilgeoyo.) â€” Leo libros cada maÃ±ana."',
+    '- ejemplo_Chino:   "å¥¹æ¯å¤©æ—©ä¸Šè¯»ä¹¦ã€‚(TÄ mÄ›itiÄn zÇŽoshang dÃºshÅ«.) â€” Ella lee cada maÃ±ana."',
+    '- ejemplo_Ãrabe:   "Ø£Ù‚Ø±Ø£ Ø§Ù„ÙƒØªØ¨ ÙƒÙ„ ØµØ¨Ø§Ø­. (Aqra al-kutub kull sabah.) â€” Leo libros cada maÃ±ana."',
+    '- ejemplo_AlemÃ¡n:  "Sie liest jeden Morgen Zeitungen. â€” Ella lee periÃ³dicos cada maÃ±ana."',
+    '- ejemplo_Italiano:"Lei legge articoli ogni mattina. â€” Ella lee artÃ­culos cada maÃ±ana."',
+    '- Para verbos: usar conjugado. Para gramÃ¡tica: mostrar ambas formas en oraciones separadas.',
+    '',
+    'DETECCIÃ“N AUTOMÃTICA:',
+    '- Input en espaÃ±ol â†’ es la base, genera todos los idiomas',
+    '- Input en otro idioma â†’ "espanol" es la DEFINICIÃ“N MAESTRA en espaÃ±ol; llena todo desde ahÃ­',
+    '- Forma verbal â†’ tipo=verbo, llena conjugaciones',
+    '- ExpresiÃ³n/modismo â†’ explica significado real en notas, no traducciÃ³n literal',
+    '',
+    'VALORES VÃLIDOS:',
+    '- tema: Vocabulario | Frases de Supervivencia | GramÃ¡tica | Conectores | ConversaciÃ³n',
+    '- categoria: Saludos y CortesÃ­a | Datos Personales | Comida y Bebidas | El Hogar | Personas y Familia | Adjetivos | Verbos | PartÃ­culas | Pronombres | Tiempos Gramaticales | NÃºmeros | Tiempo y Frecuencia | Conectores | Expresiones | Instrucciones de Clase | Preguntas | Objetos | Lugares | Supervivencia y Social | Vocabulario General',
+    '- dificultad: BÃ¡sico | Elemental | Intermedio | Intermedio-Alto',
+    '- tipo: palabra | frase | gramÃ¡tica | conector | verbo | conversaciÃ³n',
+    '- registro: Formal | EstÃ¡ndar | Casual | Informal | (vacÃ­o)',
+    '',
+    'COLUMNAS DISPONIBLES: \' + headers.join(\', \') + \'',
+    'Idiomas principales: espanol, JaponÃ©s, InglÃ©s, FrancÃ©s, Coreano, Italiano, Chino, Ãrabe, AlemÃ¡n',
+    'Por cada idioma hay: notas_*, ejemplo_*, estructura_*, conjugacion_*'
+  ].join('\n');
+  // Construir mensajes
+  const msgs = [];
+  if (conversacion && conversacion.length > 0) {
+    conversacion.forEach((m, i) => {
+      let c = m.content;
+      if (i === 0) c = systemPrompt + '\n\n=== NUEVA ENTRADA ===\n' + c;
+      msgs.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: c });
+    });
+  } else {
+    msgs.push({ role: 'user', content: systemPrompt + '\n\nGenera la fila para: "' + input + '"' });
+  }
+
+  const response = UrlFetchApp.fetch(CLAUDE_API, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      'x-api-key': CLAUDE_KEY,
+      'anthropic-version': '2023-06-01'
+    },
+    payload: JSON.stringify({
+      model: CLAUDE_MODEL,
+      max_tokens: 2000,
+      messages: msgs
+    }),
+    muteHttpExceptions: true
+  });
+
+  const code = response.getResponseCode();
+  if (code !== 200) throw new Error('Claude respondiÃ³ cÃ³digo ' + code + ': ' + response.getContentText().substring(0, 300));
+
+  const data = JSON.parse(response.getContentText());
+  let raw = data.content.map(b => b.text || '').join('').trim();
+  raw = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+  const parsed = JSON.parse(raw);
+  parsed._aiRaw = raw;
+  return parsed;
+}
+
+// â”€â”€ Notas tÃ©cnicas del desarrollador â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Guardadas en una hoja separada '_DevNotes' que no aparece en doGet/sheetToJson
+const DEVNOTE_SHEET = '_DevNotes';
+
+function ensureDevNoteSheet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(DEVNOTE_SHEET);
+  if (!sheet) {
+    sheet = ss.insertSheet(DEVNOTE_SHEET);
+    sheet.appendRow(['nota', 'actualizado']);
+    sheet.hideSheet(); // oculta la hoja para que no estorbe visualmente
+  }
+  return sheet;
+}
+
+function getDevNote() {
+  try {
+    const sheet = ensureDevNoteSheet();
+    const last = sheet.getLastRow();
+    if (last < 2) return { status: 'ok', note: '', updated: '' };
+    const row = sheet.getRange(2, 1, 1, 2).getValues()[0];
+    return { status: 'ok', note: row[0] || '', updated: row[1] || '' };
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+}
+
+function saveDevNote(note) {
+  try {
+    const sheet = ensureDevNoteSheet();
+    const now = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
+    if (sheet.getLastRow() < 2) {
+      sheet.appendRow([note, now]);
+    } else {
+      sheet.getRange(2, 1, 1, 2).setValues([[note, now]]);
+    }
+    return { status: 'ok', updated: now };
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+}
+
+// â”€â”€ MenÃº en Google Sheets â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('âœ¨ Vocabulario')
+    .addItem('âž• Agregar desde Sheets...', 'mostrarDialogo')
+    .addToUi();
+}
+
+function mostrarDialogo() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('âž• Â¿QuÃ© quieres agregar?',
+    'Ejemplos:\n  carro\n  salience\n  presente continuo japonÃ©s\n  for vs to\n  salto de rana',
+    ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  const input = r.getResponseText().trim();
+  if (!input) return;
+
+  const sheet   = getSheet();
+  const headers = getHeaders(sheet);
+  const allRows = sheetToJson(sheet);
+
+  // Verificar duplicado
+  const inputNorm = normalizeText(input);
+  const dup = allRows.find(row => normalizeText(row.espanol || '') === inputNorm);
+  if (dup) {
+    const resp = ui.alert('âš ï¸ Ya existe', `"${dup.espanol}" ya estÃ¡ en tu vocabulario.\nÂ¿Quieres agregarlo de todas formas?`, ui.ButtonSet.YES_NO);
+    if (resp !== ui.Button.YES) return;
+  }
+
+  let datos;
+  try { datos = llamarGemini(input, [], headers, allRows); }
+  catch(e) { ui.alert('Error: ' + e.message); return; }
+
+  datos['id'] = sheet.getLastRow();
+  datos['ok'] = 0; datos['no'] = 0; datos['streak'] = 0;
+
+  const preview = 'ðŸ‡ªðŸ‡¸ ' + (datos['espanol']||'â€”') + '\nðŸ‡¯ðŸ‡µ ' + (datos['JaponÃ©s']||'â€”') +
+    '\nðŸ‡¬ðŸ‡§ ' + (datos['InglÃ©s']||'â€”') + '\nðŸ‡«ðŸ‡· ' + (datos['FrancÃ©s']||'â€”') +
+    '\nðŸ“‚ ' + (datos['categoria']||'â€”') + ' Â· ' + (datos['tipo']||'â€”') + '\n\nÂ¿Insertar?';
+
+  if (ui.alert('Vista previa', preview, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  appendRowToSheet(sheet, headers, datos);
+  ui.alert('âœ… Agregado: ' + (datos['espanol']||''));
+}
+
+// â”€â”€ Respuesta JSON â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function jsonResponse(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
